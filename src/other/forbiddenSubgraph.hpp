@@ -11,6 +11,19 @@ using namespace std::chrono;
 using namespace gss;
 using std::pair;
 
+// Older Glasgow releases represent an undirected labelled edge by two arcs.
+template <typename Graph>
+void addLabelledEdge(Graph &graph, int u, int v, std::string_view label)
+{
+    if constexpr (requires { graph.add_edge(u, v, label); })
+        graph.add_edge(u, v, label);
+    else
+    {
+        graph.add_directed_edge(u, v, label);
+        graph.add_directed_edge(v, u, label);
+    }
+}
+
 InputGraph toGlasgowGraph(const adjacency_matrix_t &adjacencyMatrix, int nVertices);
 InputGraph toLabeledGlasgowGraph(const adjacency_matrix_t &adjacencyMatrix, int nVertices);
 
@@ -170,13 +183,11 @@ public:
                     {
                         if (adjacencyMatrix[i][j] == truth_value_true)
                         {
-                            storage.back().add_directed_edge(i, j, PRESENT_LABEL);
-                            storage.back().add_directed_edge(j, i, PRESENT_LABEL);
+                            addLabelledEdge(storage.back(), i, j, PRESENT_LABEL);
                         }
                         else
                         {
-                            storage.back().add_directed_edge(i, j, ABSENT_LABEL);
-                            storage.back().add_directed_edge(j, i, ABSENT_LABEL);
+                            addLabelledEdge(storage.back(), i, j, ABSENT_LABEL);
                         }
                     }
             }
@@ -209,13 +220,11 @@ public:
                     int edge = stoi(lit);
                     if (edge == truth_value_true)
                     {
-                        storage.back().add_directed_edge(i, j, PRESENT_LABEL);
-                        storage.back().add_directed_edge(j, i, PRESENT_LABEL);
+                        addLabelledEdge(storage.back(), i, j, PRESENT_LABEL);
                     }
                     else if (edge == truth_value_false)
                     {
-                        storage.back().add_directed_edge(i, j, ABSENT_LABEL);
-                        storage.back().add_directed_edge(j, i, ABSENT_LABEL);
+                        addLabelledEdge(storage.back(), i, j, ABSENT_LABEL);
                     }
                 }
         }

@@ -22,6 +22,8 @@ In order to build SMS, you will need the following:
 - [CMake](https://cmake.org) 3.12 or newer; and
 - to install PySMS, [pip](https://pypi.org/project/pip).
 
+For the optional Glasgow backend, install the GMP development files (including GMPXX). For a nonstandard GMP installation, point `CMAKE_PREFIX_PATH` at its prefix.
+
 A slighlty adapted version of [CaDiCaL](https://github.com/arminbiere/cadical) is supplied with SMS as a git submodule.
 
 ## Install

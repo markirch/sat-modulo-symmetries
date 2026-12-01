@@ -37,6 +37,13 @@ else ()
 endif()
 
 add_subdirectory(src)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_test(NAME dimacs_auxiliary_variables
+    COMMAND bash "${PROJECT_SOURCE_DIR}/tests/check_dimacs_auxiliary_variables.sh"
+      $<TARGET_FILE:smsg> "${PROJECT_SOURCE_DIR}/tests/dimacs_auxiliary_variables.cnf")
+endif()
 # add_subdirectory(src_directed)
 # add_subdirectory(src_hypher_graph)
 # add_subdirectory(src_hypher_graph_incidence)

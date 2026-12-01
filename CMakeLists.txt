@@ -42,6 +42,11 @@ add_subdirectory(src)
 
 include(CTest)
 if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME dimacs_drat
+      COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/check_drat.py" $<TARGET_FILE:smsg>)
+  endif()
   add_test(NAME dimacs_auxiliary_variables
     COMMAND bash "${PROJECT_SOURCE_DIR}/tests/check_dimacs_auxiliary_variables.sh"
       $<TARGET_FILE:smsg> "${PROJECT_SOURCE_DIR}/tests/dimacs_auxiliary_variables.cnf")

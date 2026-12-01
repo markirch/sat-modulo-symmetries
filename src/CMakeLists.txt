@@ -2,11 +2,12 @@ set(Boost_USE_STATIC_LIBS OFF)
 
 # set(Boost_USE_MULTITHREADED ON)
 # set(Boost_USE_STATIC_RUNTIME OFF)
-find_package(Boost 1.74.0 REQUIRED COMPONENTS program_options graph)
+find_package(Boost 1.74.0 REQUIRED COMPONENTS program_options)
 include_directories(${Boost_INCLUDE_DIRS})
 link_libraries(${Boost_LIBRARIES})
 
-set(sources "minimalityCheckCommon.cpp" "sms.cpp" "graph.cpp" "useful.cpp" "options.cpp" "minimalityCheck.cpp" "minimalityCheckColex.cpp" "minimalityCheck_dir.cpp" "cubing.cpp" "qbf/universal.cpp" "qbf/universal2.cpp" "qbf/qcirParser.cpp" )
+set(sources "minimalityCheckCommon.cpp" "sms.cpp" "graph.cpp" "useful.cpp" "options.cpp" "minimalityCheck.cpp" "minimalityCheckColex.cpp" "minimalityCheck_dir.cpp" "cubing.cpp" "qbf/universal.cpp" "qbf/universal2.cpp" "qbf/qcirParser.cpp")
+list(APPEND sources subgraph_isomorphism_cpp/input.cc subgraph_isomorphism_cpp/preprocess.cc subgraph_isomorphism_cpp/small_subgraph_solver.cc subgraph_isomorphism_cpp/solver.cc subgraph_isomorphism_cpp/subgraph_iso_cpp.cpp)
 if(GLASGOW)
 	list(APPEND sources "other/forbiddenSubgraph.cpp")
 endif()
@@ -18,19 +19,34 @@ message("Graph propagators: ${prop_resources}")
 list(APPEND sources ${prop_resources})
 
 
-set(glasgow_wrapper "glasgow_wrapper.cpp")
-
-find_library(CADICAL_LIBRARY
-NAMES cadical
-HINTS "${CMAKE_CURRENT_SOURCE_DIR}/../cadical_sms/build/"
-)
-if (NOT CADICAL_LIBRARY)
-	message(FATAL_ERROR "CaDiCaL not found (")
+set(SMS_CADICAL "upstream" CACHE STRING "CaDiCaL backend (upstream or sms)")
+set_property(CACHE SMS_CADICAL PROPERTY STRINGS upstream sms)
+if(SMS_CADICAL STREQUAL "upstream")
+    set(SMS_CADICAL_EXTENSIONS OFF)
+    set(cadical_dir "${PROJECT_SOURCE_DIR}/cadical")
+    list(APPEND sources cadical_extensions/unavailable.cpp)
+elseif(SMS_CADICAL STREQUAL "sms")
+    set(cadical_dir "${PROJECT_SOURCE_DIR}/cadical_sms")
+    set(SMS_CADICAL_EXTENSIONS ON)
+    list(APPEND sources cadical_extensions/lookahead.cpp cadical_extensions/export.cpp)
 else()
-	message("CaDiCaL found at ${CADICAL_LIBRARY}")
+    message(FATAL_ERROR "Unknown SMS_CADICAL backend: ${SMS_CADICAL}")
 endif()
-add_library(cadical STATIC IMPORTED GLOBAL)
-set_target_properties(cadical PROPERTIES IMPORTED_LOCATION ${CADICAL_LIBRARY})
+set(cadical_build build)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(cadical_build build-debug)
+endif()
+set(cadical_library "${cadical_dir}/${cadical_build}/libcadical.a")
+if(NOT EXISTS "${cadical_library}" OR NOT EXISTS "${cadical_dir}/src/cadical.hpp")
+    message(FATAL_ERROR "Missing ${SMS_CADICAL} CaDiCaL. Run ./build-and-install.sh --cadical=${SMS_CADICAL} with the matching build type.")
+endif()
+message(STATUS "SMS CaDiCaL backend: ${SMS_CADICAL} (${cadical_library})")
+configure_file(sms_cadical_config.hpp.in sms_cadical_config.hpp)
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+add_library(cadical STATIC IMPORTED)
+set_target_properties(cadical PROPERTIES
+    IMPORTED_LOCATION "${cadical_library}"
+    INTERFACE_INCLUDE_DIRECTORIES "${cadical_dir}/src")
 link_libraries(cadical)
 
 # cross-platform way to elevate the warning level
@@ -43,23 +59,11 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-if (DEFINED CLINGO)
-	find_package(Clingo)
-	if (Clingo_FOUND) # only build with Clingo if the library was explicitly requested and is available
-		list(APPEND sources "${clingo_wrapper}")
-		add_compile_definitions(INCLUDE_CLINGO)
-		link_libraries(libclingo)
-		message("Linking with Clingo")
-	else()
-		message("Could not find Clingo, continuing without it")
-	endif()
-endif()
 
-
-#set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE "time")
-
-add_library(sms SHARED ${sources})
-add_library(sms_static STATIC ${sources})
+add_library(sms_objects OBJECT ${sources})
+set_target_properties(sms_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(sms SHARED $<TARGET_OBJECTS:sms_objects>)
+add_library(sms_static STATIC $<TARGET_OBJECTS:sms_objects>)
 
 set_target_properties(sms_static PROPERTIES OUTPUT_NAME sms)
 
@@ -72,24 +76,9 @@ install(TARGETS
 	sms
 	sms_static
 )
-install(FILES ${CADICAL_LIBRARY} DESTINATION lib RENAME libsmscadical.a)
-install(FILES "sms.hpp" "cadical.hpp" "useful.h" "graphChecker.hpp" "minimalityCheck.hpp" DESTINATION include/sms)
+install(FILES "${cadical_library}" DESTINATION lib RENAME libsmscadical.a)
+install(FILES "sms.hpp" "graph.hpp" "${cadical_dir}/src/cadical.hpp" "${CMAKE_CURRENT_BINARY_DIR}/sms_cadical_config.hpp" "useful.h" "graphChecker.hpp" "minimalityCheck.hpp" DESTINATION include/sms)
 
-# bash completion
 install(FILES "${PROJECT_SOURCE_DIR}/completions/smsg.bash"
-	DESTINATION share/bash-completion/completions
-	RENAME smsg)
-
-
-# commands for adding Z3
-# target_include_directories(graphgen PRIVATE ${Z3_CXX_INCLUDE_DIRS})
-# target_link_libraries(graphgen PRIVATE ${Z3_LIBRARIES})
-# target_compile_options(graphgen PRIVATE ${Z3_COMPONENT_CXX_FLAGS})
-
-# target_include_directories(graphgendirected PRIVATE ${Z3_CXX_INCLUDE_DIRS})
-# target_link_libraries(graphgendirected PRIVATE ${Z3_LIBRARIES})
-# target_compile_options(graphgendirected PRIVATE ${Z3_COMPONENT_CXX_FLAGS})
-
-# add_executable(graphgenBoth "main.cpp" "minimalityCheck.cpp"  "solveCadical.cpp" "useful.cpp" "arguments.cpp" "path.cpp" "connectedComponents.cpp" "coloring.cpp" "solveGeneral.cpp")
-# target_link_libraries(graphgenBoth PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../cadical-internal-theory-propagation/build/libcadical.a")
-# target_compile_options(graphgenBoth PRIVATE "-Wall" "-Wextra" "-pedantic" "-O3")
+    DESTINATION share/bash-completion/completions
+    RENAME smsg)

@@ -65,9 +65,9 @@ inline vector<vertex_ordering_t> getDefaultVertexOrderings(int vertices)
  * Throws std::vector<signed_edge_t> if current partially defined graph is not minimal
  * Throws LimitReachedException if cutoff limit is reached
  */
-void checkMinimality(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config);
-void checkMinimalityColex(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config);
-void checkMinimalityDir(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config);
+void checkMinimality(const adjacency_matrix_t &adjacency_matrix, const vertex_ordering_t &vertex_ordering, const minimalit_check_config_t &config);
+void checkMinimalityColex(const adjacency_matrix_t &adjacency_matrix, const vertex_ordering_t &vertex_ordering, const minimalit_check_config_t &config);
+void checkMinimalityDir(const adjacency_matrix_t &adjacency_matrix, const vertex_ordering_t &vertex_ordering, const minimalit_check_config_t &config);
 void checkMinimalityComplement(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config);
 void checkMinimalityMultiple(vector<adjacency_matrix_t> &adjacency_matrices, vertex_ordering_t vertex_ordering, minimalit_check_config_t config);
 
@@ -82,10 +82,11 @@ private:
 
     bool directed = false;
     bool maximize = false;
+    bool throwPermutations = false; // if true, we throw an instance of minimalit_check_result_t containing the forbidden subgraph and the permutation
     bool useColexOrdering = false;
 
 public:
-    MinimalityChecker(int frequency, partition_t initial_partition, vector<vertex_ordering_t> vertexOrderings, int cutoff, FILE *symBreakClauses)
+    MinimalityChecker(int frequency, partition_t initial_partition, vector<vertex_ordering_t> vertexOrderings, int cutoff, FILE *symBreakClauses, bool throwPermutations = false)
     {
         this->name = "MinimalityChecker";
         this->frequency = frequency;
@@ -93,10 +94,11 @@ public:
         this->vertexOrderings = vertexOrderings;
         this->config.cutoff = cutoff;
         this->symBreakClauses = symBreakClauses;
+        this->throwPermutations = throwPermutations;
         this->useColexOrdering = false;
     }
 
-    MinimalityChecker(struct minimality_config_t config, int vertices, bool directed = false, bool maximize = false)
+    MinimalityChecker(struct minimality_config_t config, int vertices, bool directed = false, bool maximize = false, bool throwPermutations = false)
     {
         this->name = "MinimalityChecker";
         this->frequency = config.frequency;
@@ -125,6 +127,7 @@ public:
 
         this->directed = directed;
         this->maximize = maximize;
+        this->throwPermutations = throwPermutations;
     }
 
     ~MinimalityChecker()
@@ -139,6 +142,126 @@ public:
     void checkProperty(const adjacency_matrix_t &matrix);
 };
 
+#include "cadical.hpp"
+
+/**
+ * Exludes all inidator pairs for a specific position for one permutation
+ */
+class PatternMinimalityChecker : public ComplexPartiallyDefinedGraphChecker
+{
+private:
+    MinimalityChecker *checker;
+    vector<vector<int>> varEdges; // the mapping of edges to the propositional variables
+    vector<vector<int>> geq;      // the mapping of greater equal variables to the propositional variables
+
+public:
+    PatternMinimalityChecker(struct minimality_config_t config, int vertices, vector<vector<int>> varEdges, int &topId, CaDiCaL::Solver *solver, bool directed = false, bool maximize = false)
+    {
+        this->name = "PatternMinimalityChecker";
+        this->frequency = 1; // TODO frequency is handeled in the call of MinimalityChecker::checkProperty
+        this->varEdges = varEdges;
+
+        bool throwPermutations = true;
+        this->checker = new MinimalityChecker(config, vertices, directed, maximize, throwPermutations);
+
+        if (directed) // not supported yet
+            EXIT_UNWANTED_STATE
+        if (maximize) // not supported yet
+            EXIT_UNWANTED_STATE
+
+        // TODO introduce new variables and add to encodings
+        int numEdges = vertices * (vertices - 1) / 2;
+        geq = vector<vector<int>>(numEdges, vector<int>(numEdges, 0)); // ids for the variables indicating that the i-th edge is greater than the j-th edge
+
+        for (int i = 0; i < numEdges; i++)
+        {
+            for (int j = 0; j < numEdges; j++)
+            {
+                if (i != j)
+                {
+                    geq[i][j] = ++topId;
+                    this->observedVariables.push_back(geq[i][j]);
+                    // add clauses that ensure that the variable is true if the i-th edge is greater than the j-th edge (the opposite direction is not necessary)
+
+                    // if edge i is present, then greater equal to j
+                    solver->add(-(i + 1));
+                    solver->add(geq[i][j]);
+                    solver->add(0); // end of clause
+
+                    // if edge j is absent, then i is greater equal to j
+                    solver->add((j + 1));
+                    solver->add(geq[i][j]);
+                    solver->add(0);
+
+                    // test adding other direction
+
+                    solver->add(-(j + 1));
+                    solver->add(i + 1);
+                    solver->add(-geq[i][j]);
+                    solver->add(0);
+                }
+            }
+        }
+    }
+
+    ~PatternMinimalityChecker()
+    {
+        delete this->checker;
+    }
+
+    void checkProperty(const adjacency_matrix_t &matrix, const vector<truth_value_t> &)
+    {
+        try
+        {
+            // printf("Checking property\n");
+            checker->checkProperty(matrix);
+            // printf("Done checking property\n");
+        }
+        catch (const minimalit_check_result_t &e)
+        {
+            // transform the result to the forbidden pattern and translate it into a clause
+            // TODO
+
+            clause_t clause;
+            // go over upper triangular matrix
+            for (int i = 0; i < (int)matrix.size(); i++)
+            {
+                for (int j = i + 1; j < (int)matrix.size(); j++)
+                {
+                    int pi = e.permutation[i];
+                    int pj = e.permutation[j];
+                    if ((pi == i && pj == j) || (pi == j && pj == i))
+                        continue;
+
+                    truth_value_t valOriginal = matrix[i][j];
+                    truth_value_t valPermuted = matrix[pi][pj];
+                    // cases where we want to add a clause
+                    if ((valOriginal == truth_value_true && valPermuted == truth_value_unknown) ||
+                        (valOriginal == truth_value_unknown && valPermuted == truth_value_false) ||
+                        (valOriginal == truth_value_true && valPermuted == truth_value_false))
+                    {
+                        // printf("Adding clause for edge (%d, %d) and permutation (%d, %d)\n", i, j, pi, pj);
+                        clause.push_back(-varEdges[i][j]);
+                        clause.push_back(varEdges[pi][pj]);
+                        throw clause; // TODO check what I have to throw exactly
+                    }
+
+                    // check if really greater equal otherwise EXIT_UNWANTED_STATE
+                    if (valOriginal == truth_value_true || valPermuted == truth_value_false)
+                    {
+                        int origEdgesIndex = varEdges[i][j] - 1;
+                        int permEdgesIndex = varEdges[pi][pj] - 1;
+                        clause.push_back(-geq[origEdgesIndex][permEdgesIndex]);
+                        // add clause that ensures that the i-th edge is greater than the j-th edge
+                        continue;
+                    }
+
+                    EXIT_UNWANTED_STATE
+                }
+            }
+        }
+    }
+};
 
 // basic minimality check with potentially different initial vertexOrderings
 class MultipleMinimalityChecker : public PartiallyDefinedMultiGraphChecker

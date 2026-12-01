@@ -119,7 +119,7 @@ int simpleHyperColoring(const adjacency_matrix_t &adjacencyMatrix, int nVertices
 	return 0;
 }
 
-#include "../cadical.hpp"
+#include "cadical.hpp"
 /**
  * @brief Get a coloring of the graph with a SAT solver if the graph is colorable
  *

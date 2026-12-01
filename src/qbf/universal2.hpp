@@ -8,7 +8,7 @@
  */
 
 #include "../graphChecker.hpp"
-#include "../cadical.hpp"
+#include "cadical.hpp"
 #include <unordered_map>
 #include <unordered_set>
 #include <cassert>

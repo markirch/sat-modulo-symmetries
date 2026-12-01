@@ -160,7 +160,7 @@ vector<int> HypergraphMinChromaticNumberChecker::getCliqueInIntersectionMatrix(c
     return clique;
 }
 
-#include "../cadical.hpp"
+#include "cadical.hpp"
 
 void Non010colorableChecker::checkProperty(const adjacency_matrix_t &matrix, const vector<int> &, int &)
 {

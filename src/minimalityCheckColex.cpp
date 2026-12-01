@@ -32,10 +32,10 @@ static inline bool permutation_cannot_improve(truth_value_t state, truth_value_t
 }
 
 // internal functions
-void isMinimalColex(vertex_ordering_t vertices, int col, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count);
-void createClauseColex(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config);
+void isMinimalColex(vertex_ordering_t vertices, int col, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count);
+void createClauseColex(vertex_ordering_t &vertices, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config);
 
-void checkMinimalityColex(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config)
+void checkMinimalityColex(const adjacency_matrix_t &adjacency_matrix, const vertex_ordering_t &vertex_ordering, const minimalit_check_config_t &config)
 {
     PRINT_CURRENT_LINE
 
@@ -44,7 +44,7 @@ void checkMinimalityColex(adjacency_matrix_t &adjacency_matrix, vertex_ordering_
     // printf("Number of calls %d\n", count);
 }
 
-void isMinimalColex(vertex_ordering_t vertices, int col, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count)
+void isMinimalColex(vertex_ordering_t vertices, int col, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count)
 {
     count++;
     if (config.cutoff != 0 && count > config.cutoff)
@@ -98,7 +98,7 @@ void isMinimalColex(vertex_ordering_t vertices, int col, adjacency_matrix_t &adj
     }
 }
 
-void createClauseColex(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t)
+void createClauseColex(vertex_ordering_t &vertices, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &)
 {
     int n = (int)adjacency_matrix.size();
     std::vector<signed_edge_t> edges;

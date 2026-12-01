@@ -5,91 +5,71 @@
 #include "sms.hpp"
 #include "minimalityCheck.hpp"
 
-GraphSolver::GraphSolver(SolverConfig config, struct minimality_config_t minimality_config) : config(config)
+GraphSolver::GraphSolver(SolverConfig config, struct minimality_config_t minimality_config, const string &dimacsFile) : config(config)
 {
-  current_trail.push_back(vector<int>());
-  this->vertices = config.vertices;
 
-  // Set up proof tracing BEFORE connecting propagator (CaDiCaL requires this order).
-  if (!config.proofFile.empty())
-  {
-    set("binary", 0); // Emit text DRAT for standalone checkers.
-    if (!this->trace_proof(config.proofFile.c_str()))
-    {
-      std::cerr << "Failed to open proof file for writing: " << config.proofFile << std::endl;
-      throw std::runtime_error("trace_proof failed");
-    }
-  }
-
-  connect_external_propagator(this);
-  connect_fixed_listener(this);
-  graphHandler = new GraphHandler(vertices, config.directed);
-  int numVariables = graphHandler->getNumVariables();
-  this->numVars = numVariables;
-  currentAssignment = vector<truth_value_t>(numVariables + 1, truth_value_unknown);
-  isFixed = vector<bool>(numVariables + 1, false);
-
-  // this->set("binary", 0);
-  // this->set("lidrup", 1);
-  // this->trace_proof("qwer");
-  // this->set("flushproof", 1);
-
+#if !SMS_CADICAL_EXTENSIONS
+  if (config.assignmentCutoff || config.createGame || !config.simplifiedFormulaFile.empty() ||
+      !config.learnedClausesFile.empty() || !config.proofixSimplified.empty())
+    throw std::invalid_argument("Lookahead cubing, game generation and clause export require --cadical=sms at build time.");
+#endif
   if (config.assignmentCutoff || config.createGame)
   {
     this->set("ilb", 1);
     this->set("ilbassumptions", 1);
   }
 
+  for (auto option : config.cadicalConfig)
+  {
+    std::cout << "Setting Cadical options '" << option << "'" << std::endl;
+    if (option.substr(0, 2) != "--")
+      option = "--" + option;
+    if (!this->set_long_option(option.c_str()))
+      throw std::invalid_argument("Invalid CaDiCaL option: " + option);
+  }
+
+  set("quiet", 1);
+  const string &proofFile = config.dratFile.empty() ? config.lratFile : config.dratFile;
+  if (!proofFile.empty())
+  {
+    if (!config.dratFile.empty())
+    {
+      // CaDiCaL also reads format options from the environment. DRAT is its
+      // fallback tracer when the other formats are switched off.
+      for (const char *option : {"binary", "veripb", "frat", "lrat", "idrup", "lidrup"})
+        set(option, 0);
+    }
+    else if (!set("lrat", 1))
+      throw std::runtime_error("Failed to enable LRAT format");
+    if (!trace_proof(proofFile.c_str()))
+      throw std::runtime_error("Failed to open proof file: " + proofFile);
+  }
+
+  current_trail.emplace_back();
+  this->vertices = config.vertices;
+  graphHandler = std::make_unique<GraphHandler>(vertices, config.directed, config.graphFormat);
+
+  // TODO dependent on variables in combinatorial structure AND the observed variables
+  int numVariables = graphHandler->getNumVariables();
+  this->numVars = numVariables;
+  currentAssignment = vector<truth_value_t>(numVariables + 1, truth_value_unknown);
+  isFixed = vector<bool>(numVariables + 1, false);
+
+  connect_fixed_listener(this);
+  if (!dimacsFile.empty())
+  {
+    int maxVar = 0;
+    if (const char *error = read_dimacs(dimacsFile.c_str(), maxVar))
+      throw std::runtime_error(error);
+    numVars = std::max(numVars, maxVar);
+  }
+
+  connect_external_propagator(this);
+  if (!minimality_config.turnoffSMS)
+    addPartiallyDefinedGraphChecker(new MinimalityChecker(minimality_config, vertices, config.directed));
+
   for (int i = 1; i <= numVariables; i++)
     add_observed_var(i);
-
-  if (!minimality_config.turnoffSMS)
-  {
-    // add minimality checker
-    addPartiallyDefinedGraphChecker(new MinimalityChecker(minimality_config, vertices, config.directed));
-  }
-
-  // TODO adapt on whether directed/bipartite/hypergraph ....
-
-  // if (config.createGame || config.assignmentCutoff)
-  // {
-  //   if (!this->set("ilb", 1))
-  //     EXIT_UNWANTED_STATE
-  //   if (!this->set("ilbassumptions", 1))
-  //     EXIT_UNWANTED_STATE
-  // }
-
-  if (!config.cadicalConfig.empty())
-  {
-    for (auto option : config.cadicalConfig)
-    {
-      std::cout << "Setting Cadical options '" << option << "'" << std::endl;
-      // if option is not starting with `--` then add it
-      if (option.substr(0, 2) != "--")
-        option = "--" + option;
-      if (!this->set_long_option(option.c_str()))
-      {
-        std::cerr << "invalid Cadical option '" << option << "'" << std::endl;
-        throw std::runtime_error("Invalid Cadical option");
-      }
-    }
-  }
-
-  if (!config.lratFile.empty())
-  {
-    std::cout << "Enabling LRAT proof output to: " << config.lratFile << std::endl;
-    if (!this->set("lrat", 1))
-    {
-      std::cerr << "Failed to enable LRAT format" << std::endl;
-      throw std::runtime_error("Failed to enable LRAT format");
-    }
-
-    if (!this->trace_proof(config.lratFile.c_str()))
-    {
-      std::cerr << "Failed to open LRAT proof file: " << config.lratFile << std::endl;
-      throw std::runtime_error("Failed to open LRAT proof file");
-    }
-  }
 }
 
 // TODO be careful with fully defined graph checkers to adapt observed and increase arrays if necessary
@@ -105,17 +85,40 @@ bool GraphSolver::checkPartiallyDefined(bool isFullyDefined)
     PRINT_CURRENT_LINE
     for (auto checker : this->partiallyDefinedGraphCheckers)
       checker->check(matrix, isFullyDefined);
+
+    for (auto checker : this->complexPartiallyDefinedGraphCheckers)
+    {
+      checker->check(matrix, currentAssignment, isFullyDefined);
+    }
   }
-  catch (const forbidden_graph_t forbiddenGraph)
+  catch (const forbidden_graph_t &forbiddenGraph)
   {
     addClause(graphHandler->theClauseThatBlocks(forbiddenGraph), config.redundantPropClauses);
+    return false;
+  }
+  catch (const vector<clause_t> &clauses)
+  {
+    for (const auto &clause : clauses)
+      addClause(clause, config.redundantPropClauses); // add all clauses to the solver
+    return false;
+  }
+  catch (const clause_t &clause)
+  {
+    addClause(clause, config.redundantPropClauses);
     return false;
   }
 
   if (!inPrerunState && config.simpleAssignmentCutoff && graphHandler->numAssigned(currentAssignment) >= config.simpleAssignmentCutoff) // TODO also check that not in prerun state
   {
+    stats.numCubes++;
     addClause(graphHandler->solutionBlockingClause(currentAssignment), false);
     graphHandler->printCube(currentAssignment);
+
+    if (config.maxNumCubes && this->stats.numCubes > config.maxNumCubes)
+    {
+      printf("Error: Maximum number of cubes reached\n");
+      exit(25);
+    }
     return false;
   }
 
@@ -151,6 +154,8 @@ private:
   int currentLine = 1;
 
 public:
+  vector<int> fixedLiterals;
+
   CubeReader(const std::string &filename, const vector<int> range, int cubeLine)
   {
     cubeFile.open(filename);
@@ -176,6 +181,16 @@ public:
     std::string line;
     while (currentLine != cubeRange.first)
     {
+      // check if it is line with fixed literals, i.e., starting with 'c Fixed literals:'
+      if (line.substr(0, 17) == "c Fixed literals:")
+      {
+        printf("Check fixed literals\n");
+        line = line.substr(17);
+        std::istringstream iss(line);
+        std::string lit;
+        while (iss >> lit)
+          fixedLiterals.push_back(std::stoi(lit));
+      }
       currentLine++;
       std::getline(cubeFile, line);
     }
@@ -246,6 +261,18 @@ int GraphSolver::sms_solve()
       return 0;
   }
 
+  if (config.proofixMaxDepth)
+  {
+    this->generateProofixCubes();
+    return 0;
+  }
+
+  if (config.proofixNumCubesAssignmentCutoff)
+  {
+    this->generateProofixCubes2();
+    return 0;
+  }
+
   if (!config.learnedClausesFile.empty())
   {
     writeLearnedClauses(config.learnedClausesFile);
@@ -282,6 +309,12 @@ int GraphSolver::sms_solve()
   if (!config.cubeFile.empty()) // check whether it should be solved with cubes as assumptions
   {
     CubeReader r(config.cubeFile, config.cubesRange, config.cubeLine);
+    printf("Number of fixed literals: %d\n", (int)r.fixedLiterals.size());
+    for (int lit : r.fixedLiterals)
+    {
+      this->add(lit);
+      this->add(0);
+    }
 
     while (r.hasNextCube())
     {
@@ -318,26 +351,13 @@ int GraphSolver::sms_solve()
   }
   printStats();
 
-  LOG(LOG_LEVEL_INFO, "Result: " << res);
-
-  if (!config.proofFile.empty())
+  if (!config.dratFile.empty())
   {
-    this->flush_proof_trace();
-    this->close_proof_trace();
-    if (res == 20)
-    {
-      LOG(LOG_LEVEL_INFO, "UNSAT DRAT proof written to: " << config.proofFile);
-    }
-    else
-    {
-      LOG(
-          LOG_LEVEL_WARNING,
-          "Proof trace written to " << config.proofFile
-                                    << "; it is not an UNSAT certificate because the result was "
-                                    << res);
-    }
+    close_proof_trace();
+    if (res != 20)
+      std::cerr << "DRAT trace closed without an UNSAT result (status " << res << ").\n";
   }
-
+  LOG(LOG_LEVEL_INFO, "Result: " << res);
   return res;
 }
 
@@ -426,7 +446,6 @@ bool GraphSolver::checkIncremental()
 
 void GraphSolver::blockSolution()
 {
-  adjacency_matrix_t matrix = graphHandler->assignment2graph(currentAssignment);
   stats.nModels++;
 
   vector<lit_t> clause = graphHandler->solutionBlockingClause(currentAssignment);
@@ -480,7 +499,7 @@ void GraphSolver::notify_backtrack(size_t new_level)
 {
   while (current_trail.size() > new_level + 1)
   {
-    auto last = current_trail.back();
+    const auto &last = current_trail.back();
     for (int l : last)
     {
       if (!isFixed[abs(l)])
@@ -499,6 +518,9 @@ bool GraphSolver::cb_check_found_model(const std::vector<int> &)
 
   if (!checkPartiallyDefined(true))
     return false;
+
+  // if (stats.nModels % 1000 == 0)
+  //   printStats();
 
   if (config.allModels && complexFullyDefinedGraphCheckers.empty())
   {
@@ -565,121 +587,15 @@ void GraphSolver::printStats()
   if (config.allModels)
     printf("Number of graphs: %d\n", stats.nModels);
 
-  printf("Maximal depth: %d\n", stats.maxDepth);
-  printf("Average depth: %f\n", (double)stats.summedDepth / stats.depthCalls);
+  // printf("Maximal depth: %d\n", stats.maxDepth);
+  // printf("Average depth: %f\n", (double)stats.summedDepth / stats.depthCalls);
 
   for (auto checker : this->partiallyDefinedGraphCheckers)
     checker->printStats();
 
+  for (auto checker : this->complexPartiallyDefinedGraphCheckers)
+    checker->printStats();
+
   for (auto checker : this->complexFullyDefinedGraphCheckers)
     checker->printStats();
-}
-
-// ------------------other------------------------
-
-// TODO maybe merge ExtendedClauseCounter and ExtendedClauseWriter
-
-class ExtendedClauseCounter : public CaDiCaL::ClauseIterator
-{
-public:
-  int count = 0;
-  int countRedundant = 0;
-  int countRedundantSmall = 0;
-  int maxVar = 0;
-
-  int maxRedundantClausesize = 0;
-
-  ExtendedClauseCounter(int maxRedundantClausesize = 0) : maxRedundantClausesize(maxRedundantClausesize) {}
-
-  bool redundant_clause(const std::vector<int> &c) override
-  {
-    countRedundant++;
-    if ((int)c.size() > maxRedundantClausesize)
-      return true; // skip too large learned clauses
-    countRedundantSmall++;
-    return clause(c);
-  }
-
-  bool clause(const std::vector<int> &c) override
-  {
-    count++;
-    for (auto l : c)
-      maxVar = std::max(maxVar, abs(l));
-    return true;
-  }
-};
-
-class ExtendedClauseWriter : public CaDiCaL::ClauseIterator
-{
-public:
-  FILE *file;
-  int maxRedundantClausesize = 0;
-
-  ExtendedClauseWriter(FILE *file, int maxRedundantClausesize = 0) : file(file), maxRedundantClausesize(maxRedundantClausesize) {};
-
-  bool redundant_clause(const std::vector<int> &c) override
-  {
-    if ((int)c.size() > maxRedundantClausesize)
-      return true; // skip too large learned clauses
-    return clause(c);
-  };
-
-  bool clause(const std::vector<int> &c) override
-  {
-    for (auto l : c)
-      fprintf(file, "%d ", l);
-    fprintf(file, "0\n");
-    return true;
-  };
-};
-
-class LearnedClauseWriter : public CaDiCaL::ClauseIterator
-{
-public:
-  FILE *file;
-  int maxRedundantClausesize = 5; // TODO make adaptable later
-
-  LearnedClauseWriter(FILE *file) : file(file) {};
-
-  bool redundant_clause(const std::vector<int> &c) override
-  {
-    if ((int)c.size() > maxRedundantClausesize)
-      return true; // skip too large learned clauses
-
-    for (auto l : c)
-      fprintf(file, "%d ", l);
-    fprintf(file, "0\n");
-    return true;
-  };
-
-  bool clause(const std::vector<int> &) override
-  {
-    return true; // nothing to do
-  };
-};
-
-void GraphSolver::writeSimplified(const string filename)
-{
-  ExtendedClauseCounter counter(config.maxPrintedLearnedClauseSize);
-  traverse_clauses(counter, true, true);
-
-  FILE *file = fopen(filename.c_str(), "w");
-  if (!file)
-    EXIT_UNWANTED_STATE
-  // print p cnf number_of_variables number_of_clauses
-  fprintf(file, "p cnf %d %d\n", counter.maxVar, counter.count);
-  ExtendedClauseWriter writer(file, config.maxPrintedLearnedClauseSize);
-  traverse_clauses(writer, true, true);
-  fclose(file);
-}
-
-void GraphSolver::writeLearnedClauses(const string filename)
-{
-  FILE *file = fopen(filename.c_str(), "w");
-  if (!file)
-    EXIT_UNWANTED_STATE
-  // print p cnf number_of_variables number_of_clauses
-  LearnedClauseWriter writer(file);
-  traverse_clauses(writer, true, true);
-  fclose(file);
 }

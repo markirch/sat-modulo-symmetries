@@ -10,7 +10,7 @@ using std::make_pair;
  *
  * @param matrix the adjacency matrix
  */
-bool checkSwaps(adjacency_matrix_t &matrix, vector<pair<int, int>> intervallsColoring, FILE *symBreakClausesFile)
+bool checkSwaps(adjacency_matrix_t &matrix, vector<pair<int, int>> intervallsColoring)
 {
     int N = intervallsColoring.size(); // last partition is only the single vertex
     int vertices = (int)matrix.size();
@@ -108,24 +108,6 @@ bool checkSwaps(adjacency_matrix_t &matrix, vector<pair<int, int>> intervallsCol
                     catch (std::vector<signed_edge_t> e)
                     {
                         // printf("Not minimal by connected components\n");
-
-                        if (symBreakClausesFile)
-                        {
-                            fprintf(symBreakClausesFile, "c;%ld;", e.size());
-
-                            // print connected component
-                            for (int v = intervallsColoring[i].first; v < intervallsColoring[i].second; v++)
-                                if (componenet[v] == nComponents)
-                                    fprintf(symBreakClausesFile, "%d ", v);
-
-                            for (int v = intervallsColoring[j].first; v < intervallsColoring[j].second; v++)
-                                if (componenet[v] == nComponents)
-                                    fprintf(symBreakClausesFile, "%d ", v);
-                            fprintf(symBreakClausesFile, ";");
-
-                            // print the two parititions used
-                            fprintf(symBreakClausesFile, "%d ; %d;", i, j);
-                        }
 
                         // add information that connected component
                         for (int v = intervallsColoring[i].first; v < intervallsColoring[i].second; v++)

@@ -185,3 +185,10 @@ void file2cnf(std::ifstream &file, cnf_t &cnf, int &maxVar)
     }
   }
 }
+
+void printForbiddenGraph(FILE* file, forbidden_graph_t forbiddenGraph)
+{
+  for (size_t i = 0; i < forbiddenGraph.size(); i++)
+    fprintf(file, "%s(%d,%d) ", forbiddenGraph[i].first == truth_value_true ? "-" : "", forbiddenGraph[i].second.first, forbiddenGraph[i].second.second);
+  fprintf(file, "\n");
+}

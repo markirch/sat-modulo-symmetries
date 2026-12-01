@@ -6,7 +6,7 @@
 
 #include "../useful.h"
 #include "../graphChecker.hpp"
-#include "../cadical.hpp"
+#include "cadical.hpp"
 
 class EFXPropagator : public PartiallyDefinedGraphChecker
 {

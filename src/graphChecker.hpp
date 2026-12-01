@@ -18,6 +18,7 @@ protected:
     long long limit_reached = 0;   // count calls which did not provide a conclusive answer
 
 public:
+    FILE* certificateFile = nullptr;
     void printStats()
     {
         std::cout << "Statistics for " << name << ":" << std::endl;
@@ -83,11 +84,11 @@ public:
         {
             checkProperty(matrix);
         }
-        catch (const forbidden_graph_t forbiddenGraph)
+        catch (const forbidden_graph_t &)
         {
             time += clock() - start;
             numberOfAddedClauses++;
-            throw forbiddenGraph;
+            throw;
         }
         time += clock() - start;
     }
@@ -127,11 +128,11 @@ public:
         {
             checkProperty(matrix, model, nextFreeVariable);
         }
-        catch (const vector<clause_t> clauses)
+        catch (const vector<clause_t> &clauses)
         {
             time += clock() - start;
             numberOfAddedClauses += clauses.size();
-            throw clauses;
+            throw;
         }
         time += clock() - start;
     }
@@ -145,7 +146,8 @@ public:
 class ComplexPartiallyDefinedGraphChecker : public GraphChecker
 {
 public:
-    int counter; // number of calls since last check
+    virtual ~ComplexPartiallyDefinedGraphChecker() = default;
+    int counter = 0; // number of calls since last check
     int frequency;
     bool checkFinal = true; // force check for fully defined graphs
 
@@ -170,9 +172,14 @@ public:
 
         counter++;
         if (final && !checkFinal)
+        {
             return;
+        }
         if (counter % frequency != 0 && !final)
+        {
             return;
+        }
+
         calls++;
         counter = 0;
         auto start = clock();
@@ -180,11 +187,18 @@ public:
         {
             checkProperty(matrix, currentAssignemnt);
         }
-        catch (const vector<clause_t> clauses)
+        catch (const vector<clause_t> &clauses)
         {
             time += clock() - start;
             numberOfAddedClauses += clauses.size();
-            throw clauses;
+            throw;
+        }
+        catch (...)
+        {
+            // TODO single clause can be thrown or forbidden graph
+            time += clock() - start;
+            numberOfAddedClauses += 1;
+            throw; // re-throws the current exception
         }
         time += clock() - start;
     }

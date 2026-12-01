@@ -10,7 +10,9 @@ SAT Modulo Symmetries (SMS) generates graphs subject to SAT-encoded constraints 
 - `pysms/`: Python helpers for building DIMACS or QCIR encodings and invoking the solver.
 - `encodings/`: Small public example encodings built on top of `pysms`.
 - `docs/`: Documentation source for the public project site.
-- `cadical_sms/`: CaDiCaL submodule used as the SAT backend.
+- `cadical/` pins the default upstream CaDiCaL backend.
+- `cadical_sms/` pins the optional SMS fork for lookahead cubing, game generation and clause export.
+- `glasgow-subgraph-solver/` is initialized when building with `--glasgow`.
 
 ## Core C++ Flow
 
@@ -50,7 +52,7 @@ Important user-facing options are registered in `src/options.cpp`. Common workfl
 
 Useful Python modules include:
 
-- `pysms/solver.py`: Python wrapper around solver execution.
+- `pysms/solver.py`: Python interface that runs the `smsg` executable.
 - `pysms/decoder.py`: Converts solver output back to graph edges.
 - `pysms/counters.py`: Cardinality/counting helpers used by encodings.
 

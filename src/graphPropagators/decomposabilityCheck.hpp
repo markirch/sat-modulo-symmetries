@@ -20,6 +20,7 @@
 #include <map>
 #include "../useful.h"
 #include "../graphChecker.hpp"
+#include "../options.hpp"
 #include "graphUtilities.hpp"
 
 using namespace boost;
@@ -28,16 +29,21 @@ using namespace std;
 class SpanningTreeChecker : public PartiallyDefinedGraphChecker, public GraphUtilities
 {
     public:
-        SpanningTreeChecker(int graph_size)
+        SpanningTreeChecker(int graph_size, string dimacsFile, string certificate)
         {
             name = "SpanningTreeChecker";
+            frequency = 1000;
             m_graph_size = graph_size;
+            if(!certificate.empty())
+                certificateFile = fopen((certificate + '/' + getFileName(dimacsFile) + "_spanning_tree.log").c_str(), "w");
         }
-        SpanningTreeChecker(int graph_size, int freq)
+        SpanningTreeChecker(int graph_size, int freq, string dimacsFile, string certificate)
         {
             name = "SpanningTreeChecker";
             frequency = freq;
             m_graph_size = graph_size;
+            if(!certificate.empty())
+                certificateFile = fopen((certificate + '/' + getFileName(dimacsFile) + "_spanning_tree.log").c_str(), "w");
         }
         void checkProperty(const adjacency_matrix_t &matrix);
 };
@@ -49,20 +55,32 @@ class ThreeDecomposabilityChecker : public PartiallyDefinedGraphChecker, public 
         int m_iteration_count_max = 10;
 
     public:
-        ThreeDecomposabilityChecker (int graph_size, bool full_search)
+        ThreeDecomposabilityChecker (int graph_size, bool full_search, string dimacsFile, string certificate)
         {
             name = "ThreeDecomposabilityChecker";
             m_graph_size = graph_size;
             m_full_search = full_search;
             this->onlyCheckFinal = true;
+            if(!certificate.empty())
+            {
+                certificateFile = fopen((certificate + '/' + getFileName(dimacsFile) + "_3_dec.log").c_str(), "w");
+                // std::cout << certificate + '/' + getFileName(dimacsFile) + "_3_dec.log" << std::endl;
+            }
+
         };
 
-        ThreeDecomposabilityChecker (int graph_size, bool full_search, int iteration_count_max)
+        ThreeDecomposabilityChecker (int graph_size, bool full_search, int iteration_count_max, string dimacsFile, string certificate)
         {
             name = "ThreeDecomposabilityChecker";
             m_graph_size = graph_size;
             m_full_search = full_search; 
             m_iteration_count_max = iteration_count_max;
+            this->onlyCheckFinal = true;
+             if(!certificate.empty())
+            {
+                certificateFile = fopen((certificate + '/' + getFileName(dimacsFile) + "_3_dec.log").c_str(), "w");
+                // std::cout << certificate + '/' + getFileName(dimacsFile) + "_3_dec.log" << std::endl;
+            }
         };
         void checkProperty(const adjacency_matrix_t &matrix);
 

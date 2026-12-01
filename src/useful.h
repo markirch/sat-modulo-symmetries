@@ -71,5 +71,6 @@ void printHypergraph(const adjacency_matrix_t &matrix, int nVertices[2]);
 adjacency_matrix_t getIntersectionMatrix(const adjacency_matrix_t &incidence_matrix, int b_vertices[2]);
 
 void file2cnf(std::ifstream &file, cnf_t &cnf, int &maxVar);
+void printForbiddenGraph(FILE* file, forbidden_graph_t forbiddenGraph);
 
 #endif

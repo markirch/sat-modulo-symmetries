@@ -1,5 +1,9 @@
 # Advanced Usage
 
+## Exporting symmetry clauses
+
+Use `smsg --sym-break-clauses clauses.json` with your usual graph-generation arguments to record the clauses and vertex permutations produced by the minimality checker. See the [JSON format and example](symmetry-clauses.md).
+
 ## Adding custom propagators
 
 Adding custom propagators to SMS is relatively straightforward.
@@ -52,15 +56,15 @@ Similar, for fully defined graphs, we have the class `FullyDefinedGraphChecker`.
 SMS has the optional feature to generate graphs that do not contain any of a set of input forbidden graphs, either as ordinary or induced subgraphs.
 To enable the feature, install and build with the [Glasgow Subgraph Solver](https://github.com/ciaranm/glasgow-subgraph-solver), by running `./build-and-install.sh -s`.
 
-The forbidden subgraphs are provided to `smsg` by a file. The file is given to the program by the argument `--forbidden-subgraphs FILE` (or `--forbidden-induced-subgraphs FILE`, the two can be used together), where the file contains a forbidden graph in each line.
+The forbidden subgraphs are provided to `smsg` by a file. The file is given to the program by the argument `--forbidden-subgraph-file FILE` (or `--forbidden-induced-subgraph-file FILE`, the two can be used together), where the file contains a forbidden graph in each line.
 Each line describes a graph as follows: the line must contain an odd number of space-separated non-negative integers; the first one gives the number of vertices, and each following consecutive pair describes one edge.
 
 ### Example for forbidden subgraphs
 
 ```plaintext
 3 0 1 1 2 0 2
-3 0 1 1 2 2 3 0 3
+4 0 1 1 2 2 3 0 3
 ```
 
-Each consecutive pair of vertices form an edge, i.e., the first line represents a graph with 3 vertices and the edges {0,1}, {1,2}, {0,2}. So, if we provide this file to the solver with `--forbidden-subgraphs`, only graphs without triangles and four-cycles will be generated.
+Each consecutive pair of vertices form an edge, i.e., the first line represents a graph with 3 vertices and the edges {0,1}, {1,2}, {0,2}. So, if we provide this file to the solver with `--forbidden-subgraph-file`, only graphs without triangles and four-cycles will be generated.
 

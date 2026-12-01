@@ -65,6 +65,8 @@ void SpanningTreeChecker::checkProperty(const adjacency_matrix_t &matrix)
         if (matrix[i][j] == truth_value_true)
             return;
     }
+    if(certificateFile)
+        printForbiddenGraph(certificateFile, forbidden_tree);
     throw forbidden_tree;
 }
 
@@ -510,5 +512,8 @@ void ThreeDecomposabilityChecker::checkProperty(const adjacency_matrix_t &matrix
         safe_edges.insert(safe_edges.end(), spanning_tree.begin(), spanning_tree.end());
     }
     //print_edges(safe_edges);
-    throw spanningTree2Clause(safe_edges);
+    auto forbidden_tree = spanningTree2Clause(safe_edges);
+    if(certificateFile)
+        printForbiddenGraph(certificateFile, forbidden_tree);
+    throw forbidden_tree;
 }

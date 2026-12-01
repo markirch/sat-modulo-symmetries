@@ -37,7 +37,8 @@ void ConnectedChecker::checkProperty(const adjacency_matrix_t &matrix)
           if (reached[v1] != reached[v2])
             forbidden_graph.push_back(make_pair(truth_value_false, make_pair(v1, v2)));
         }
-
+      if(certificateFile)
+        printForbiddenGraph(certificateFile, forbidden_graph);
       throw forbidden_graph;
     }
   }

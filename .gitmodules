@@ -1,3 +1,9 @@
+[submodule "cadical"]
+	path = cadical
+	url = https://github.com/arminbiere/cadical.git
 [submodule "cadical_sms"]
 	path = cadical_sms
 	url = https://github.com/markirch/cadical_sms.git
+[submodule "glasgow-subgraph-solver"]
+	path = glasgow-subgraph-solver
+	url = https://github.com/ciaranm/glasgow-subgraph-solver.git

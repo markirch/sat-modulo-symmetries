@@ -1,5 +1,4 @@
 #include "embeddabilityCheck.hpp"
-
 #include "z3++.h"
 using namespace z3;
 

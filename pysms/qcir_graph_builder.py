@@ -4,21 +4,14 @@
 
 from itertools import *
 from sys import *
-import argparse
-import os
-
-
-class IDPool:
-    """A class for returning the next free id starting with 1"""
-
-    def __init__(self, start_from=1) -> None:
-        self.nextId = start_from
-
-    def id(self):
-        # returns the next free variable
-        x = self.nextId
-        self.nextId += 1
-        return x
+if __package__:
+    from ._builder_cli import qcir_parser as getDefaultParser
+    from ._ids import IDPool
+    from ._runner import run_sms
+else:
+    from _builder_cli import qcir_parser as getDefaultParser
+    from _ids import IDPool
+    from _runner import run_sms
 
 
 class Gate:
@@ -124,116 +117,6 @@ def seqCounter(variables, countUpto, vPool, outputGate: Gate, atMost=None, atLea
         outputGate.appendToInput(OrGate(vPool.id(), [counterVariables[n - 1][atLeast - 1]]))
 
     return [counterVariables[n - 1][j] for j in range(countUpto)]
-
-
-def getDefaultParser():
-    parser = argparse.ArgumentParser()  # default parser for some properties
-
-    main_args = parser.add_argument_group(title="Main arguments", description="The number of vertices is mandatory, everything else is optional")
-    solve_args = parser.add_argument_group(title="Solver options")
-    constraint_args = parser.add_argument_group(
-        title="Graph constraints", description="A set of pre-defined constraints for common applications, including applications from SMS papers"
-    )
-
-    main_args.add_argument("--vertices", "-v", type=int, required=True, help="number of vertices")
-    main_args.add_argument("--directed", "->", action="store_true", help="search for directed graphs")
-    main_args.add_argument("--print-dimacs", action="store_true", help="Print output in DIMACS format assuming no quantifiers")
-
-    # solve options
-    solve_args.add_argument(
-        "--all-graphs", "-a", action="store_true", help="generate all graphs (without this, the solver will exit after the first solution)"
-    )
-    solve_args.add_argument(
-        "--hide-graphs",
-        "-hg",
-        action="store_true",
-        help="do not display graphs (meant as a counting functionality, though the graphs still need to be enumerated)",
-    )
-    solve_args.add_argument(
-        "--args-SMS", type=str, default="", help="command line to be appended to the call to smsg/smsd (see src/main.cpp or README.md)"
-    )
-    solve_args.add_argument(
-        "--print-cnf",
-        type=str,
-        help="don't run SMS, only generate a CNF encoding of the gate omitting the quantifiers and print it to the given file",
-    )
-    solve_args.add_argument("--print-qcir", type=str, help="don't run SMS, only generate a QCIR encoding of the gate and print it to the given file")
-    solve_args.add_argument("--qcir-file", type=str, help="file to store the temporary qcir encoding later used by SMS")
-    solve_args.add_argument("--graph6-format", action="store_true", help="output graphs in graph6 format (Warning: Relatively slow)")
-
-    constraint_args.add_argument("--negate-output-gate", action="store_true", help="negate the output gate (but doesn't swap quantifiers)")
-
-    # number of edges
-    constraint_args.add_argument("--num-edges-upp", type=int, help="upper bound on the maximum number of edges")
-    constraint_args.add_argument("--num-edges-low", type=int, help="lower bound on the minimum number of edges")
-
-    # degree restrictions
-    constraint_args.add_argument("--Delta-upp", type=int, help="upper bound on the maximum degree")
-    constraint_args.add_argument("--delta-low", type=int, help="lower bound on the minimum degree")
-    constraint_args.add_argument("--cubic", action="store_true", help="ensure that the graph is cubic, i.e., 3-regular")
-
-    # cycles
-    constraint_args.add_argument("--Ck-free", type=int, help="forbid the k-cycle C_k as (non-induced) subgraph")
-
-    # treewidth
-    constraint_args.add_argument(
-        "--tree-width-upp-version1",
-        type=int,
-        help="ensure that the treewidth is at most a certain value using a compact encoding but using more variables",
-    )
-    constraint_args.add_argument("--tree-width-upp-version2", "--tw", type=int, help="ensure that the treewidth is at most a certain value")
-    constraint_args.add_argument(
-        "--tree-width-low-version1",
-        type=int,
-        help="ensure that the treewidth is at least a certain value using a compact encoding but using more variables",
-    )
-    constraint_args.add_argument("--tree-width-low-version2", type=int, help="ensure that the treewidth is at least a certain value")
-
-    constraint_args.add_argument(
-        "--tree-width-vertex-critical", "--twvc", type=int, help="ensure that deleting any vertex results in treewidth the given value - 1"
-    )
-    constraint_args.add_argument("--tree-width-critical", "--twc", type=int, help="ensure that every minor has treewidth given value - 1")
-
-    # coloring
-    constraint_args.add_argument("--chi-low", type=int, help="Minimum chromatic number")
-    constraint_args.add_argument("--chi-upp", type=int, help="Maximum chromatic number")
-
-    constraint_args.add_argument("--non-010", action="store_true", help="ensure that non 010 colorable")
-    constraint_args.add_argument("--kochen-specker", action="store_true", help="ensure that candidate for kochen specker graph")
-
-    constraint_args.add_argument("--non-3-edge-colorable", action="store_true", help="ensure that non 3 edge colorable")
-
-    # side constraints
-    constraint_args.add_argument("--no-subsuming-neighborhoods", action="store_true", help="ensure that no subsuming neighborhoods are present")
-    constraint_args.add_argument("--mtf", action="store_true", help="ensure that maximal triangle free")
-    constraint_args.add_argument("--connected-static", action="store_true", help="Static encoding for being connected")
-    constraint_args.add_argument("--two-connected", action="store_true", help="deleting any vertex doesn't make the graph disconnected")
-
-    constraint_args.add_argument(
-        "--folkmann",
-        type=int,
-        help="ensures that each 2 coloring has a monochromatic edge and that there is no clique of size given value (some additional constraints are added)",
-    )
-
-    constraint_args.add_argument("--maximal-4-clique-free", action="store_true", help="no 4-clique and inserting any edge results in a 4-clique")
-
-    constraint_args.add_argument("--max-independent-set", type=int, help="maximum independent set of given size")
-
-    constraint_args.add_argument("--min-domination-number", type=int, help="lower bound on the domation number")
-    constraint_args.add_argument(
-        "--three-decomposition-conjecture", action="store_true", help="search for counter example to 3-decomposition conjecture"
-    )
-    constraint_args.add_argument("--bipartite", action="store_true", help="ensure that graph is bipartite")
-    constraint_args.add_argument(
-        "--domination-conjecture", action="store_true", help="ensure that resulting graph is cubic and has domination number > ceil(n/3) "
-    )
-    constraint_args.add_argument(
-        "--min-girth-compact", type=int, help="compact encoding to ensure that the girth is at least k, i.e., no cycle with length < k"
-    )
-
-    constraint_args.add_argument("--canonical-qbf", action="store_true", help="use universal variables to ennsure that the graph is lex-minimal")
-    constraint_args.add_argument("--canonical-qbf-colex", action="store_true", help="same as canonical-qbf but using colex ordering")
-    return parser
 
 
 DEFAULT_COUNTER = "sequential"
@@ -1178,48 +1061,24 @@ class GraphEncodingBuilder(IDPool):
         :param args_SMS: Forward these arguments to SMS. Deprecated, use `forwarding_args` instead. Default value = ""
 
         """
-        if qcirFile == None:
-            import time
-
-            qcirFile = f"./temp{os.getpid()}_t{time.time()}.enc"  # TODO use tempfile module
-        with open(qcirFile, "w") as f:
-            self.print_qcir(f)  # write script to temporary file
-
-        program = "smsd" if self.directed else "smsg"  # we expect these binaries to be on PATH
-
-        # add arguments
-
+        params = self.paramsSMS.copy()
         if allGraphs:
-            self.paramsSMS["all-graphs"] = ""
+            params["all-graphs"] = ""
         if hideGraphs:
-            self.paramsSMS["hide-graphs"] = ""
-
-        python_args_SMS = " ".join(f"--{param} {value}" for param, value in self.paramsSMS.items())
-
-        sms_command = "time " if self.DEBUG else ""
-        sms_command += (
-            f"{program} {python_args_SMS} {args_SMS} --qcir {qcirFile}"  # TODO eventually parse args_SMS to allow to override deault arguments
-        )
-        for arg in forwarding_args:
-            sms_command += f" '{arg}'"
-
-        if self.DEBUG:
-            print("running the command: ", sms_command)
+            params["hide-graphs"] = ""
+        result = run_sms(self.print_qcir, "--qcir", qcirFile, params, self.directed, self.DEBUG,
+                         args_SMS, forwarding_args, capture=graph6_format)
 
         if graph6_format:
             import networkx as nx
             from ast import literal_eval
 
-            for line in os.popen(sms_command).read().split("\n"):
+            for line in result.stdout.splitlines():
                 if line and line[0] == "[":
                     edges = literal_eval(line)
                     print(nx.to_graph6_bytes(nx.Graph(edges), header=False).decode(), end="")
                 elif self.DEBUG:
                     print(line, end="\n")
-        else:
-            os.system(sms_command)
-
-        os.system(f"rm {qcirFile}")  # cleanup
 
     def solveArgs(self, args, forwarding_args) -> None:
         """Wrapper for solving using arguments provided by argsParser
@@ -1252,105 +1111,3 @@ if __name__ == "__main__":
             b.print_qcir(qcir_fh)
     else:
         b.solveArgs(args, forwarding_args)
-
-    # -------------------test cases-------------------
-    """
-    b = GraphEncodingBuilder(10)
-    g1 = AndGate(200, [1, -2])
-    g2 = OrGate(201, [1, -2, b.var_edge(1, 4)])
-    b.outputGate.inputs = [g1, g2]
-    b.print_qcir()
-
-    print("----------------")
-    b = GraphEncodingBuilder(5)
-    b.colorable(3)
-    b.negateFormula()
-    b.print_qcir()
-
-    print("----------------")
-    b = GraphEncodingBuilder(5)
-    b.treewidthAtMost(3)
-    b.print_qcir()
-
-    # -------------simple cardinality constraints sanity checks
-    testCard = 0
-    if testCard == 1:
-        b = GraphEncodingBuilder(5)
-        b.cardinialityConstraint([b.var_edge(0, i) for i in [1, 2, 3, 4]], 2, atMost=2)
-        # b.outputGate.appendToInput(AndGate(b.id(), [b.var_edge(0, 1), b.var_edge(0, 2), b.var_edge(0, 3)]))
-        b.print_qcir()
-    if testCard == 2:
-        b = GraphEncodingBuilder(5)
-        b.cardinialityConstraint([b.var_edge(0, i) for i in [1, 2, 3, 4]], 2, atMost=2)
-        b.outputGate.appendToInput(AndGate(b.id(), [b.var_edge(0, 2), b.var_edge(0, 3)]))
-        b.print_qcir()
-    if testCard == 3:
-        b = GraphEncodingBuilder(5)
-        b.cardinialityConstraint([b.var_edge(0, i) for i in [1, 2, 3, 4]], 2, atMost=2)
-        b.outputGate.appendToInput(AndGate(b.id(), [b.var_edge(0, 1), b.var_edge(0, 2), b.var_edge(0, 3)]))
-        b.print_qcir()
-    if testCard == 4:
-        b = GraphEncodingBuilder(5)
-        b.cardinialityConstraint([b.var_edge(0, i) for i in [1, 2, 3, 4]], 2, atMost=2)
-        b.outputGate.appendToInput(AndGate(b.id(), [b.var_edge(0, 2), b.var_edge(0, 3), b.var_edge(0, 4)]))
-        b.print_qcir()
-
-    # --------------------test regarding tree width------------------------
-    testTreeWidth = 0
-
-    # K_4 has treewidth at most 3
-    if testTreeWidth == 1:
-        b = GraphEncodingBuilder(4)
-        # make clique
-        for u, v in combinations(b.V, 2):
-            b.outputGate.appendToInput(b.var_edge(u, v))
-        b.treewidthAtMost(3)
-        b.print_qcir()
-
-    # K_4 doesn't have treewidth at most 2
-    if testTreeWidth == 2:
-        b = GraphEncodingBuilder(4)
-        # make clique
-        for u, v in combinations(b.V, 2):
-            b.outputGate.appendToInput(b.var_edge(u, v))
-        b.treewidthAtMost(2)
-        b.print_qcir()
-
-    # K_4 minus one edge has treewidth at most 2
-    if testTreeWidth == 3:
-        b = GraphEncodingBuilder(4)
-        # make clique
-        for u, v in combinations(b.V, 2):
-            if (u, v) == (0, 1):
-                continue
-            b.outputGate.appendToInput(b.var_edge(u, v))
-        b.treewidthAtMost(2)
-        b.print_qcir()
-
-    if testTreeWidth == 4:
-        b = GraphEncodingBuilder(10)
-        # make clique
-        for u, v in combinations(b.V, 2):
-            b.outputGate.appendToInput(b.var_edge(u, v))
-        b.treewidthAtMost(9)
-        b.print_qcir()
-
-    if False:
-        b = GraphEncodingBuilder(10)
-        # make clique
-        for u, v in combinations(b.V, 2):
-            b.outputGate.appendToInput(b.var_edge(u, v))
-        b.treewidthAtMost(9)
-        b.print_dimacs()
-
-    args = getDefaultParser().parse_args()
-    b = GraphEncodingBuilder(args.vertices)
-    b.add_constraints_by_arguments(args)
-
-    if args.negate_output_gate:
-        b.negateFormula()
-    if args.print_dimacs:
-        b.print_dimacs()
-    else:
-        b.print_qcir()
-    """

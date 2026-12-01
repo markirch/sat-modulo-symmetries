@@ -1,15 +1,15 @@
 #include "minimalityCheck.hpp"
 
 // internal functions
-void isMinimalDir(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count);
-void isMinimalVertexDir(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count);
-void createClauseDir(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config);
+void isMinimalDir(const vertex_ordering_t &vertices, const partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count);
+void isMinimalVertexDir(vertex_ordering_t &vertices, partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count);
+void createClauseDir(vertex_ordering_t &vertices, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config);
 
 // TODO replace with vector function
 int getElementFromArray(int *array, int n, int elem);
 // void checkIfPartition(vertex_ordering_t &vertices);
 
-void checkMinimalityDir(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config)
+void checkMinimalityDir(const adjacency_matrix_t &adjacency_matrix, const vertex_ordering_t &vertex_ordering, const minimalit_check_config_t &config)
 {
     // printf("min check\n");
     int count = 0;
@@ -17,7 +17,7 @@ void checkMinimalityDir(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t 
     // printf("Number of calls %d\n", count);
 }
 
-void isMinimalDir(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count)
+void isMinimalDir(const vertex_ordering_t &vertices, const partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count)
 {
     // PRINT_CURRENT_LINE
     count++;
@@ -47,7 +47,7 @@ void isMinimalDir(vertex_ordering_t vertices, partition_t partition, int row, ad
 }
 
 // Adapt the partition according the selected vertex for the row
-void isMinimalVertexDir(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count)
+void isMinimalVertexDir(vertex_ordering_t &vertices, partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count)
 {
     vertex_t n = adjacency_matrix.size();
     vertex_t vertex = vertices[row];
@@ -294,7 +294,7 @@ void isMinimalVertexDir(vertex_ordering_t vertices, partition_t partition, int r
     return isMinimalDir(vertices, partition, row + 1, adjacency_matrix, config, count);
 }
 
-void createClauseDir(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t)
+void createClauseDir(vertex_ordering_t &vertices, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &)
 {
     // printf("create clause\n");
     // for (int i = 0; i < adjacency_matrix.size(); i++)
@@ -329,12 +329,6 @@ void createClauseDir(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_
                 edges.push_back(std::make_pair(truth_value_false, std::make_pair(i, j)));
                 edges.push_back(std::make_pair(truth_value_true, std::make_pair(vertices[i], vertices[j])));
 
-                // if (symBreakClausesFile)
-                // {
-                //     for (int i = 0; i < adjacency_matrix.size(); i++)
-                //         fprintf(symBreakClausesFile, "%d ", vertices[i]);
-                //     fprintf(symBreakClausesFile, "; ");
-                // }
                 minimalit_check_result_t res;
                 res.permutation = vertices;
                 res.clause = edges;
@@ -370,12 +364,6 @@ void createClauseDir(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_
                 edges.push_back(std::make_pair(truth_value_false, std::make_pair(j, i)));
                 edges.push_back(std::make_pair(truth_value_true, std::make_pair(vertices[j], vertices[i])));
 
-                // if (symBreakClausesFile)
-                // {
-                //     for (int i = 0; i < adjacency_matrix.size(); i++)
-                //         fprintf(symBreakClausesFile, "%d ", vertices[i]);
-                //     fprintf(symBreakClausesFile, "; ");
-                // }
                 minimalit_check_result_t res;
                 res.permutation = vertices;
                 res.clause = edges;

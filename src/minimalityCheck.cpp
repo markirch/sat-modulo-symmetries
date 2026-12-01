@@ -1,15 +1,15 @@
 #include "minimalityCheck.hpp"
 
 // internal functions
-void isMinimal(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count);
-void isMinimalVertex(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count);
-void createClause(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config);
+void isMinimal(const vertex_ordering_t &vertices, const partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count);
+void isMinimalVertex(vertex_ordering_t &vertices, partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count);
+void createClause(vertex_ordering_t &vertices, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config);
 
 // TODO replace with vector function
 int getElementFromArray(int *array, int n, int elem);
 // void checkIfPartition(vertex_ordering_t &vertices);
 
-void checkMinimality(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t vertex_ordering, minimalit_check_config_t config)
+void checkMinimality(const adjacency_matrix_t &adjacency_matrix, const vertex_ordering_t &vertex_ordering, const minimalit_check_config_t &config)
 {
     PRINT_CURRENT_LINE
 
@@ -18,7 +18,8 @@ void checkMinimality(adjacency_matrix_t &adjacency_matrix, vertex_ordering_t ver
     // printf("Number of calls %d\n", count);
 }
 
-void isMinimal(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count)
+
+void isMinimal(const vertex_ordering_t &vertices, const partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count)
 {
     // PRINT_CURRENT_LINE
     count++;
@@ -80,7 +81,7 @@ void isMinimal(vertex_ordering_t vertices, partition_t partition, int row, adjac
 }
 
 // Adapt the partition according the selected vertex for the row
-void isMinimalVertex(vertex_ordering_t vertices, partition_t partition, int row, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t config, int &count)
+void isMinimalVertex(vertex_ordering_t &vertices, partition_t &partition, int row, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &config, int &count)
 {
     vertex_t n = adjacency_matrix.size();
     vertex_t vertex = vertices[row];
@@ -228,7 +229,7 @@ int getElementFromArray(int *array, int n, int elem)
     return -1;
 }
 
-void createClause(vertex_ordering_t &vertices, adjacency_matrix_t &adjacency_matrix, minimalit_check_config_t)
+void createClause(vertex_ordering_t &vertices, const adjacency_matrix_t &adjacency_matrix, const minimalit_check_config_t &)
 {
 
     int n = adjacency_matrix.size();

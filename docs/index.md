@@ -19,54 +19,60 @@ In order to build SMS, you will need the following:
 
 - a C++20-ready compiler;
 - [Boost](https://www.boost.org/) 1.74 or newer, including `libboost-program-options-dev`;
-- [CMake](https://cmake.org) 3.12 or newer; and
+- [CMake](https://cmake.org) 3.15 or newer (3.18 for optional Glasgow support); and
 - to install PySMS, [pip](https://pypi.org/project/pip).
 
-For the optional Glasgow backend, install the GMP development files (including GMPXX). For a nonstandard GMP installation, point `CMAKE_PREFIX_PATH` at its prefix.
-
-A slighlty adapted version of [CaDiCaL](https://github.com/arminbiere/cadical) is supplied with SMS as a git submodule.
+The build uses Git and GNU Make to initialize and compile the selected CaDiCaL submodule.
 
 ## Install
 
 Currently, only installation from source on Linux is officially supported.
 
-Make sure you have [Boost](https://www.boost.org/) installed.
-Clone and enter the repository
+On Debian 12 or Ubuntu 22.04 and newer, install the tools for the default build using:
 
 ```bash
-git clone https://github.com/markirch/sat-modulo-symmetries
+sudo apt install build-essential cmake git libboost-dev libboost-program-options-dev python3-venv
+```
+
+Clone the repository and install the solver and PySMS together in a virtual environment.
+
+```bash
+git clone https://github.com/markirch/sat-modulo-symmetries.git
 cd sat-modulo-symmetries
+./build-and-install.sh --venv
+source .venv/bin/activate
+smsg --help
 ```
 
-pull submodules
+Activation puts the matching `smsg` and Python interpreter on your shell's `PATH`. Repeat the activation in a new shell. Rerun the installer after changing source or switching backends.
 
-```bash
-git submodule update --init --recursive
-```
+Use `--build-only` to build `build/src/smsg` and the libraries without installing them. The existing `-l` option installs the native files under `~/.local`, and a plain `./build-and-install.sh` installs them under `/usr/local` with sudo. Both modes install PySMS with the selected pip. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit concurrent compilation jobs.
 
-and build SMS with:
+The Python CNF and QCIR builders use the binary from the same source checkout. With an installed Python package, put the matching installed `smsg` on `PATH`. Both builders propagate solver failures and retain encoding files explicitly named on the command line.
 
-```bash
-chmod +x build-and-install.sh
-./build-and-install.sh
-```
+### Choosing a CaDiCaL build
 
-`build-and-install.sh` uses CMake, the built binaries are found in `build/src/`.
-The executables, static libraries, and required headers are automatically installed to the default location (something like `/usr/local/`, which probably requires root privileges, for which `build-and-install.sh` will ask).
+The default is upstream CaDiCaL 3.1.0. The SMS fork is pinned separately. The build script initializes the selected submodule if it is not already initialized. To switch backends, run the same command with `--cadical=upstream` or `--cadical=sms`.
 
-!!! note
-	Use `build-and-install.sh -l` instead if you don't have administrative priveleges and need to install locally (see `-h` for more options).
+| Operation | Build |
+|---|---|
+| Graph enumeration, SMS symmetry breaking and graph propagators | Either |
+| Solve cubes from `--cube-file`, generate cubes with `--simple-assignment-cutoff` | Either |
+| Proofix cubing with `--proofix-max-depth` or `--proofix-num-cubes-assignment-cutoff` | Either |
+| Lookahead cubing (`--assignment-cutoff`) and game generation (`--create-game`) | `--cadical=sms` |
+| Export the solver's clause database (`--simplify`, `--learned-clauses`, `--proofix-simplified`) | `--cadical=sms` |
 
-!!! warning
-	An earlier version of this manual recommended to first build CaDiCaL. This step is now included in `build-and-install.sh` and **should not** be performed separately. If you build CaDiCaL separately, you need to make sure it is configured with `-fPIC`.
+The build script configures CaDiCaL with `-fPIC` because SMS links its static archive into the shared library `libsms.so`. Both backends support `--lrat-output` for UNSAT proofs.
 
+For a standalone text DRAT proof, run `smsg --dimacs input.cnf --no-SMS --proof proof.drat`. After exit code 20, verify it with `drat-trim input.cnf proof.drat`. This mode accepts `--vertices`, `--hide-graphs`, and `--timeout`. It works with either backend.
 
+Clause export uses the fork to include retained redundant clauses and derived units. Consumers of the C++ API should compile against the installed SMS headers and link the libraries from that same build. Rebuild consumers when switching backends.
 
 ## Troubleshooting
 
-If the installation of PySMS fails, try updating pip with `python3 -m pip install --update pip`.
+If the installation of PySMS fails, try updating pip with `python3 -m pip install --upgrade pip`.
 
-You may see the `Illegal instruction` error when running SMS built with the Glasgow Subgraph Solver (see [advanced usage](http://localhost:8000/advanced/#forbidden-subgraphs)) on a different machine than where it was built.
+You may see the `Illegal instruction` error when running SMS built with the Glasgow Subgraph Solver (see [advanced usage](advanced.md#forbidden-subgraphs)) on a different machine than where it was built.
 If this happens, comment out (with `#`) the lines in `glasgow-subgraph-solver/CMakeLists.txt` that talk about `-march=native`, delete `glasgow-subgraph-solver/build`, and re-run `./build-and-install.sh -s`.
 
 Please report any other issues [to us by email](team) or open an issue on [GitHub](https://github.com/markirch/sat-modulo-symmetries/issues).
@@ -221,7 +227,7 @@ It is possible to use `smsg` directly, though for them to be useful, one typical
 As mentioned earlier, it is strongly recommended to use PySMS to prepare the constraints, although it is perfectly reasonable to store generated constraints and solve them later, or on a different machine.
 One particularly useful case is when you want to parallelize the solving of a hard problem, in which case you will likely be calling the SMS solvers directly.
 
-The most important arguments of `smsg` and `smsd` are as follows:
+The following options apply to `smsg` for both undirected and directed graphs.
 
 - `-v VERTICES` gives the number of vertices (order) of the graph;
 - `-b n m` searches for a bipartite graph with \(n+m\) vertices where the partitions are \(\{0, \dots, n-1\}\) and \(\{n, \dots, n+m-1\}\);
@@ -284,11 +290,3 @@ smsg -v 7 --all-graphs --min-chromatic-number 3
 ## Solvers
 
 SMS currently requires the SAT solver [CaDiCaL](https://github.com/arminbiere/cadical). [Clingo](https://potassco.org/clingo) is not supported anymore.
-
-
-### Standalone DRAT certificates
-
-For a single DIMACS decision, run `smsg --no-SMS --dimacs input.cnf --proof proof.drat`.
-Exit code 20 certifies UNSAT once a checker such as `drat-trim input.cnf proof.drat` accepts the text trace.
-Exit codes 10 and 0 mean SAT and UNKNOWN respectively. This mode also accepts `--vertices`, `--hide-graphs`, and `--timeout`.
-Use the two-phase LRAT workflow when a proof depends on verified symmetry clauses.

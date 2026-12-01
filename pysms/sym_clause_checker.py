@@ -1,98 +1,98 @@
-"""
-    A script for checking the correctness of symmetry breaking clauses
-"""
+"""Verify SMS JSON symmetry clauses against their permutation witnesses."""
 
 import argparse
+import json
 from itertools import combinations
-
-parser = argparse.ArgumentParser(description='Check the correctness of symmetry breaking clauses')
-parser.add_argument('--vertices', type=int, help='The number of vertices in the graph', required=True)
-parser.add_argument('--filename', type=str, help='The filename containing the clauses and witnessing permutation', required=True)
-parser.add_argument('--directed', action='store_true', help='Whether the graph is directed or not', default=False)
-
-args = parser.parse_args()
+from pathlib import Path
 
 
-with open(args.filename, 'r') as f:
-    for line in f:
-        splittedLine = line.split(";")
-        clause = splittedLine[0].strip()
-        witness = splittedLine[1].strip()
+def edge_order(vertices, directed, colex):
+    if colex:
+        return [(u, v) for v in range(vertices) for u in range(v)]
+    if directed:
+        order = []
+        for u in range(vertices):
+            order.extend((u, v) for v in range(u + 1, vertices))
+            order.extend((v, u) for v in range(u + 1, vertices))
+        return order
+    return list(combinations(range(vertices), 2))
 
-        # clause is given as signed edge pairs for example (1,2) -(2,3) 
-        # Split clause into individual edges, assuming spaces between them
-        edges_with_signs = []
-        edges = clause.split(" ")
-        for edge in edges:
-            if edge:  # Check if edge is not empty
-                sign = '+' if edge[0] != '-' else '-'
-                # Extract vertices assuming they are in the format (v1,v2) or -(v1,v2)
-                vertices = edge.strip("()-").split(',')
-                edge_tuple = (sign, (int(vertices[0]), int(vertices[1])))
-                edges_with_signs.append(edge_tuple)
 
-        # witness is given as a permutation of vertices
-        witness = [int(vertex) for vertex in witness.split(" ")]
+def check_witness(entry, vertices, order, directed):
+    if not isinstance(entry, list) or len(entry) != 2:
+        raise ValueError("expected [clause, permutation]")
+    clause, perm = entry
+    if (not isinstance(perm, list) or any(type(v) is not int for v in perm)
+            or sorted(perm) != list(range(vertices))):
+        raise ValueError("invalid permutation")
+    if not isinstance(clause, list) or not clause:
+        raise ValueError("expected a nonempty clause")
 
-        # check whether witness is a permuation
-        assert  sorted(witness) == list(range(args.vertices)) # must contain all vertices exactly once
+    def edge(u, v):
+        return (u, v) if directed or u < v else (v, u)
 
-        # check that the negation of the partially defined graph is indeed non-canonical 
-        assert len(edges_with_signs) >= 2
-        if not args.directed:
-            for i,j in combinations(range(args.vertices), 2):
-                
-                pi = witness[i]
-                pj = witness[j]
-                if (i,j) == (pi, pj) or (i,j) == (pj, pi):
-                    continue
+    # Every graph falsifying the clause has these fixed edge values.
+    values = {}
+    for literal in clause:
+        if (not isinstance(literal, list) or len(literal) != 3
+                or any(type(x) is not int for x in literal)):
+            raise ValueError("expected an integer triple [sign, u, v]")
+        sign, u, v = literal
+        if sign not in (-1, 1) or not (0 <= u < vertices and 0 <= v < vertices) or u == v:
+            raise ValueError(f"invalid edge literal {literal}")
+        key = edge(u, v)
+        if values.setdefault(key, sign == -1) != (sign == -1):
+            raise ValueError("clause contains opposite literals for the same edge")
 
-                
-
-                if len(edges_with_signs) == 2:
-                    assert edges_with_signs[0][0] == "-"
-                    assert edges_with_signs[0][1] == (i,j)
-
-                    assert edges_with_signs[1][0] == "+"
-                    assert edges_with_signs[1][1] == (pi, pj) or edges_with_signs[1][1] == (pj, pi)
-
-                    break
-
-                if edges_with_signs[0][0] == "-":
-                    assert edges_with_signs[0][1] == (i,j) or edges_with_signs[0][1] == (j,i)
-                else:
-                    assert edges_with_signs[0][1] == (pi, pj) or edges_with_signs[0][1] == (pj, pi)
-
-                edges_with_signs = edges_with_signs[1:]
+    # A witness must make the permuted graph strictly smaller for every
+    # completion. Once a comparison is strictly greater it is proved; only
+    # completions with an equal prefix need to be considered further.
+    for original in order:
+        u, v = original
+        mapped = edge(perm[u], perm[v])
+        if mapped == original:
+            continue
+        left, right = values.get(original), values.get(mapped)
+        if left is not True and right is not False:
+            raise ValueError("a completion can be smaller than its permutation")
+        if left is True and right is False:
+            return
+        if left is True:
+            values[mapped] = True
         else:
-            edgeOrdering = [] # The edge ordering used for the lexographical ordering
-            for i in range(args.vertices):
-                for j in range(i+1, args.vertices):
-                    edgeOrdering.append((i,j))
-                for j in range(i+1, args.vertices):
-                    edgeOrdering.append((j,i))
-            for i,j in edgeOrdering:
-                pi = witness[i]
-                pj = witness[j]
-                if (i,j) == (pi, pj):
-                    continue
-
-                
-
-                if len(edges_with_signs) == 2:
-                    assert edges_with_signs[0][0] == "-"
-                    assert edges_with_signs[0][1] == (i,j)
+            values[original] = False
+    raise ValueError("a completion can equal its permutation")
 
 
-                    assert edges_with_signs[1][0] == "+"
-                    assert edges_with_signs[1][1] == (pi, pj)
-                    break
+def verify(document, vertices, directed=False, colex=False):
+    if vertices < 0 or (directed and colex):
+        raise ValueError("choose a nonnegative vertex count and a supported edge ordering")
+    if not isinstance(document, dict) or not isinstance(document.get("sym_clauses"), list):
+        raise ValueError("expected a JSON object with a sym_clauses array")
+    order = edge_order(vertices, directed, colex)
+    for index, entry in enumerate(document["sym_clauses"]):
+        try:
+            check_witness(entry, vertices, order, directed)
+        except ValueError as exc:
+            raise ValueError(f"sym_clauses[{index}]: {exc}") from exc
+    return len(document["sym_clauses"])
 
-                if edges_with_signs[0][0] == "-":
-                    assert edges_with_signs[0][1] == (i,j) 
-                else:
-                    assert edges_with_signs[0][1] == (pi, pj)
 
-                edges_with_signs = edges_with_signs[1:]
-                
-            
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vertices", required=True, type=int)
+    parser.add_argument("--filename", required=True, type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--directed", action="store_true")
+    modes.add_argument("--colex-ordering", action="store_true")
+    args = parser.parse_args()
+    try:
+        with args.filename.open(encoding="utf-8") as source:
+            count = verify(json.load(source), args.vertices, args.directed, args.colex_ordering)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{args.filename}: {exc}\n")
+    print(f"Verified {count} symmetry clauses.")
+
+
+if __name__ == "__main__":
+    main()

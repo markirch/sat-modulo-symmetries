@@ -2,6 +2,7 @@
 #define SOLVE_GENERAL_H
 
 #include <cassert>
+#include <memory>
 
 #include "useful.h"
 #include "graph.hpp"
@@ -23,16 +24,19 @@ typedef struct
   bool checkSolutionInProp = true;
   bool redundantPropClauses = false; // if true clauses added by propagators are treated as redundant
   int timeout = 0;                   // timeout in seconds
+  graph_format_t graphFormat = PYTHON_EDGE_LIST;
 
   int prerunTime = 0;           // time in seconds to run before creating cubes/output simplify formula/ output learned clauses/ activating lookahead.
   string simplifiedFormulaFile; // write simplified formula to the file including small redundant clauses TODO be more specific
   string learnedClausesFile;    // write all learned clauses up to the given size to the file TODO check whether this is also for irredundant clauses
   int maxPrintedLearnedClauseSize = 5;
+  string dratFile; // standalone text DRAT for a plain DIMACS decision
   string lratFile; // write LRAT proof to the given file
 
   // cubing related
   int assignmentCutoff = 0;       // create a cube when the number of assigned variables exceeds this
   int simpleAssignmentCutoff = 0; // create cubes soley based on edge variables. Cubes are blocked by clauses until unsat is reached
+  int maxNumCubes = 0;            // an upperbound on the number of cubes, if exceeded abort with exit code 25
   string cubeFile;                // filename containing the cubes
   string cubeFileTest;            // test the given cubes, i.e., whether negation of the cubes is unsat
   int cubeLine = 0;               // the cube from the given line is selected (starting with line 1)
@@ -40,6 +44,14 @@ typedef struct
   int cubeTimeout = 0;
   bool cubesOnlyDecisions = false; // the output of the cubes only contains the decision literals and not implied literals
   bool lookaheadOnlyEdgeVars = false;
+  string learnedClausesFileTest; // test whether the given clauses preserve all models
+
+  int proofixMaxDepth = 0;                  // maximal depth of the generated cubes
+  int proofixLearnedClausesPrerun = 100000; // number of learned clauses to generate before generating cubes
+  int proofixLearnedClauses = 10000;        // number of learned clauses for each branching step
+  int proofixMaxAssigned = 0;
+  int proofixNumCubesAssignmentCutoff = 0; // number of cubes to generate using the assignment cutoff strategy
+  string proofixSimplified;                // write the simplified formula after cubing to the given file
 
   bool createGame = false;  // print the trail on a conflict or if all clauses are satisfied using lookeahead. Afterwards, the solving stops
   float createGameProp = 0; // randomize the truth value of the branching variable. The value is the probability of flipping the truth value.
@@ -47,7 +59,7 @@ typedef struct
 
   vector<string> cadicalConfig; // space-separated list of command-line options for cadical without the -- prefixes
 
-  string proofFile; // if non-empty, write DRAT proof to this file
+  vector<int> polarityHints; //polarities for a list of variables which the solver will initially try when making a decision
 } SolverConfig;
 
 typedef struct
@@ -61,19 +73,21 @@ typedef struct
   int maxDepth = 0;
   long long summedDepth = 0; // sum of the depth of all calls of propagate
   long long depthCalls = 0;
+
+  int numCubes = 0;
 } sms_statistics_t;
 
 class GraphSolver : public CaDiCaL::ExternalPropagator, public CaDiCaL::FixedAssignmentListener, public CaDiCaL::Solver
 {
 public:
-  GraphSolver(SolverConfig config, struct minimality_config_t minimality_config);
+  GraphSolver(SolverConfig config, struct minimality_config_t minimality_config, const string &dimacsFile = {});
   ~GraphSolver()
   {
-    if (graphHandler)
-      delete graphHandler;
     for (auto c : partiallyDefinedGraphCheckers)
       delete c;
     for (auto c : complexFullyDefinedGraphCheckers)
+      delete c;
+    for (auto c : complexPartiallyDefinedGraphCheckers)
       delete c;
   }
 
@@ -88,7 +102,7 @@ public:
 
 private:
   int countAssignedOrInactive(const vector<vector<int>> &cubeTrail); // count the number of assigned variables and inactive variables
-  
+
   typedef struct
   {
     vector<bool> isAssigned;       // indicate whether a variable is assigned
@@ -99,6 +113,21 @@ private:
   } cubing_state_t;
 
   void generateCubesRec(cubing_state_t &cubingState, int assignmentCutoff);
+
+  /**
+   * @brief Generating cubes using the learned clauses as heuristic for picking branching variables.
+   *
+   * @param decisions All decision made so far
+   * @param counts Counts for each variable at each depth up to this point
+   * @param maxDepth Depth for outputing the cube instead of branching further
+   */
+  void generateProofixCubesRec(vector<int> &decisions, vector<vector<int>> &counts, int maxDepth);
+
+  void generateProofixCubes();
+  void generateProofixCubes2(); // only number of cubes are given
+  void proofixPreprocess(vector<int> &pos_counts, vector<int> &neg_counts);
+  bool get_num_assigned_literals(const vector<int> &cube, int &numAssigned);
+
   bool checkCutoff(const vector<vector<int>> &cubeTrail, int assignmentCutoff); // check if the number of assigned and inactive variables exceeds the cutoff
   /**
    *  For each eligable variable compute the score; if any literal fails then restart the lookahead and add negation of the literal to the cube trail.
@@ -130,11 +159,29 @@ private:
 public:
   void addPartiallyDefinedGraphChecker(PartiallyDefinedGraphChecker *checker) { partiallyDefinedGraphCheckers.push_back(checker); }
   void addComplexFullyDefinedGraphChecker(ComplexFullyDefinedGraphChecker *checker) { complexFullyDefinedGraphCheckers.push_back(checker); }
+  void addComplexPartiallyDefined(ComplexPartiallyDefinedGraphChecker *checker)
+  {
+    complexPartiallyDefinedGraphCheckers.push_back(checker);
+    // extend observed variables
+    for (auto lit : checker->observedVariables)
+    {
+      assert(lit > 0);
+      if (lit >= (int)this->isFixed.size())
+        this->isFixed.resize(2 * lit, false);
+      if (lit >= (int)this->currentAssignment.size())
+        this->currentAssignment.resize(2 * lit, truth_value_unknown);
+      if (lit > numVars)
+        numVars = lit; // update the number of variables if necessary
+
+      this->add_observed_var(lit);
+    }
+  }
 
 private:
-  GraphHandler *graphHandler;
+  std::unique_ptr<GraphHandler> graphHandler;
   vector<PartiallyDefinedGraphChecker *> partiallyDefinedGraphCheckers;
   vector<ComplexFullyDefinedGraphChecker *> complexFullyDefinedGraphCheckers;
+  vector<ComplexPartiallyDefinedGraphChecker *> complexPartiallyDefinedGraphCheckers;
 
   // ------------------------------------propagators and listeners------------------------------------
 
@@ -206,5 +253,62 @@ public:
   int cb_propagate() { return 0; }
   int cb_add_reason_clause_lit(int) { return 0; };
 };
+
+#include "sms_cadical_config.hpp"
+#if SMS_CADICAL_EXTENSIONS
+class ExtendedClauseCounter : public CaDiCaL::ClauseIterator
+{
+public:
+  int count = 0;
+  int countRedundant = 0;
+  int countRedundantSmall = 0;
+  int maxVar = 0;
+
+  int maxRedundantClausesize = 0;
+
+  ExtendedClauseCounter(int maxRedundantClausesize = 0) : maxRedundantClausesize(maxRedundantClausesize) {}
+
+  bool redundant_clause(const std::vector<int> &c) override
+  {
+    countRedundant++;
+    if ((int)c.size() > maxRedundantClausesize)
+      return true; // skip too large learned clauses
+    countRedundantSmall++;
+    return clause(c);
+  }
+
+  bool clause(const std::vector<int> &c) override
+  {
+    count++;
+    for (auto l : c)
+      maxVar = std::max(maxVar, abs(l));
+    return true;
+  }
+};
+
+class ExtendedClauseWriter : public CaDiCaL::ClauseIterator
+{
+public:
+  FILE *file;
+  int maxRedundantClausesize = 0;
+
+  ExtendedClauseWriter(FILE *file, int maxRedundantClausesize = 0) : file(file), maxRedundantClausesize(maxRedundantClausesize) {};
+
+  bool redundant_clause(const std::vector<int> &c) override
+  {
+    if ((int)c.size() > maxRedundantClausesize)
+      return true; // skip too large learned clauses
+    return clause(c);
+  };
+
+  bool clause(const std::vector<int> &c) override
+  {
+    for (auto l : c)
+      fprintf(file, "%d ", l);
+    fprintf(file, "0\n");
+    return true;
+  };
+};
+#endif
 
 #endif

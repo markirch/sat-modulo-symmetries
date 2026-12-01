@@ -1,0 +1,21 @@
+.codex
+/.agents/
+/AGENTS.md
+/CLUSTER_JOBS.md
+__pycache__/
+*.py[cod]
+/.aws/
+/.venv/
+
+build/
+/dist/
+/site/
+/*.egg-info/
+/.pytest_cache/
+/compile_commands.json
+
+# Temporary files created by the PySMS encoders.
+temp[0-9]*_t[0-9]*.enc
+
+# Local archive of historical tools, experiments and data.
+/dump/

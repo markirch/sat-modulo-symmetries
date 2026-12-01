@@ -19,30 +19,32 @@ inline adjacency_matrix_t flipMatrix(const adjacency_matrix_t &matrix)
 
 void MinimalityChecker::checkProperty(const adjacency_matrix_t &matrix)
 {
-    adjacency_matrix_t m = matrix; // copy
-
-    if (maximize) // flip all truth values
-        m = flipMatrix(m);
+    adjacency_matrix_t flipped;
+    if (maximize)
+        flipped = flipMatrix(matrix);
+    const auto &searchMatrix = maximize ? flipped : matrix;
 
     try
     {
-        for (auto ordering : vertexOrderings)
+        for (const auto &ordering : vertexOrderings)
         {
-            auto matrixCopy = m;
             if (useColexOrdering)
-                checkMinimalityColex(matrixCopy, ordering, config);
+                checkMinimalityColex(searchMatrix, ordering, config);
             else if (directed)
-                checkMinimalityDir(matrixCopy, ordering, config);
+                checkMinimalityDir(searchMatrix, ordering, config);
             else
-                checkMinimality(matrixCopy, ordering, config);
+                checkMinimality(searchMatrix, ordering, config);
         }
     }
     catch (LimitReachedException e)
     {
         limit_reached++;
     }
-    catch (minimalit_check_result_t e)
+    catch (const minimalit_check_result_t &e)
     {
+        if (throwPermutations)
+            throw;
+
         forbidden_graph_t signedEdges = e.clause;
 
         // in minimality check the oppposite signs were used, so have to flip it (for minimality)
@@ -75,6 +77,7 @@ void MinimalityChecker::checkProperty(const adjacency_matrix_t &matrix)
                 fprintf(symBreakClauses, "%d%s", e.permutation[i], i + 1 == e.permutation.size() ? "" : ",");
             fprintf(symBreakClauses, "]]");
         }
+
         throw signedEdges;
     }
 }
@@ -83,7 +86,7 @@ void MultipleMinimalityChecker::checkProperty(const vector<adjacency_matrix_t> &
 {
     try
     {
-        for (auto ordering : vertexOrderings)
+        for (const auto &ordering : vertexOrderings)
         {
             auto matrixCopy = matrices;
             checkMinimalityMultiple(matrixCopy, ordering, config); // intial partition and vertex ordering are not changed
@@ -119,7 +122,7 @@ void MaximalityChecker::checkProperty(const adjacency_matrix_t &matrix)
     try
     {
 
-        for (auto ordering : vertexOrderings)
+        for (const auto &ordering : vertexOrderings)
         {
             auto matrixCopy = matrix;
             for (int i = 0; i < (int)matrix.size(); i++)
@@ -137,7 +140,7 @@ void MaximalityChecker::checkProperty(const adjacency_matrix_t &matrix)
     {
         printf("Limit reached\n");
     }
-    catch (minimalit_check_result_t e)
+    catch (const minimalit_check_result_t &e)
     {
         forbidden_graph_t signedEdges = e.clause;
         // TODO currently flipped edges but later replace it in the minimality check itself
@@ -182,7 +185,7 @@ void MinimalityCheckerWithStaticPartition::checkProperty(const adjacency_matrix_
     {
         limit_reached++;
     }
-    catch (minimalit_check_result_t e)
+    catch (const minimalit_check_result_t &e)
     {
         vector<clause_t> clauses;
         clause_t clause;

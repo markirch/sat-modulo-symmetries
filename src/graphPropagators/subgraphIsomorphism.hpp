@@ -3,7 +3,7 @@
 
 #include "../useful.h"
 #include "../graphChecker.hpp"
-#include "../cadical.hpp"
+#include "cadical.hpp"
 #include <cstring>
 
 std::pair<cnf_t, vector<vector<int>>> createEncoding(const adjacency_matrix_t &pattern, const int nt);

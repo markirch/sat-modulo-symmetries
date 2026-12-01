@@ -1,5 +1,62 @@
 #include "graph.hpp"
 
+std::string to_graph6(const std::vector<std::vector<bool>> &adj)
+{
+    size_t n = adj.size();
+
+    // Validate matrix is square
+    for (const auto &row : adj)
+        if (row.size() != n)
+            throw std::invalid_argument("Adjacency matrix must be square.");
+
+    // Start with the header for n vertices
+    std::string g6;
+    if (n <= 62)
+    {
+        g6 += static_cast<char>(n + 63);
+    }
+    else
+    {
+        throw std::invalid_argument("Graphs with more than 62 vertices not supported in this simple version.");
+    }
+
+    // Build bitstream from upper triangle of adjacency matrix in the correct order
+    std::vector<bool> bits;
+    for (size_t j = 1; j < n; ++j)
+    {
+        for (size_t i = 0; i < j; ++i)
+        {
+            bits.push_back(adj[i][j]);
+        }
+    }
+
+    // Pack bits into 6-bit chunks and convert to ASCII (add 63)
+    for (size_t i = 0; i < bits.size(); i += 6)
+    {
+        unsigned char val = 0;
+        for (size_t j = 0; j < 6 && i + j < bits.size(); ++j)
+        {
+            if (bits[i + j])
+            {
+                val |= (1 << (5 - j));
+            }
+        }
+        g6 += static_cast<char>(val + 63);
+    }
+
+    return g6;
+}
+
+std::string to_graph6(const std::vector<std::vector<truth_value_t>> &adj)
+{
+    vector<std::vector<bool>> bool_adj(adj.size(), std::vector<bool>(adj.size()));
+    for (size_t i = 0; i < adj.size(); ++i)
+        for (size_t j = 0; j < adj.size(); ++j)
+            bool_adj[i][j] = (adj[i][j] == truth_value_true);
+
+    return to_graph6(bool_adj);
+}
+
 void printAdjacencyMatrix(const adjacency_matrix_t &matrix, const bool directed, const bool printFullMatrix)
 {
     if (printFullMatrix)
@@ -35,8 +92,13 @@ void printAdjacencyMatrix(const adjacency_matrix_t &matrix, const bool directed,
     }
 }
 
-GraphHandler::GraphHandler(int vertices, bool directed) : vertices(vertices), directed(directed)
+GraphHandler::GraphHandler(int vertices, bool directed, graph_format_t graphFormat) : vertices(vertices), directed(directed), graphFormat(graphFormat)
 {
+    if (directed && graphFormat == GRAPH6_FORMAT)
+    {
+        throw std::invalid_argument("Graph6 format for directed graphs is not supported yet here.");
+    }
+
     if (directed)
         numVariables = vertices * vertices - vertices;
     else
@@ -126,7 +188,7 @@ clause_t GraphHandler::solutionBlockingClause(const vector<truth_value_t> &assig
         else if (assignment[i] == truth_value_false)
             clause.push_back(i);
     }
-   
+
     return clause;
 }
 

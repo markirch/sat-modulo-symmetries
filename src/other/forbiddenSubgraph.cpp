@@ -131,7 +131,6 @@ std::vector<std::vector<bool>> preprocess(const std::vector<std::vector<bool>> &
             return preprocess(Gnew);
         }
     }
-
     return G;
 }
 
@@ -150,8 +149,10 @@ void ForbiddenSubgraphCheckerGlasgow::checkProperty(const adjacency_matrix_t &ma
     //     return;
 
     InputGraph G = toGlasgowGraph(matrix, (int)matrix.size());
+    int counter = -1;
     for (const InputGraph &H : forbiddenSubgraphsGlasgow)
     {
+        counter += 1;
         int Gm = G.number_of_directed_edges();
         int Hm = H.number_of_directed_edges();
         if (Gm < Hm)
@@ -163,14 +164,21 @@ void ForbiddenSubgraphCheckerGlasgow::checkProperty(const adjacency_matrix_t &ma
         {
             forbidden_graph_t forbidden_graph;
             HomomorphismResultToSubgraph(res, forbidden_graph, H);
+            if(this->forbiddenSubgraphCertificateFile)
+            {
+                fprintf(this->forbiddenSubgraphCertificateFile, "%d: ", counter);
+                printForbiddenGraph(this->forbiddenSubgraphCertificateFile, forbidden_graph);
+            }
             throw forbidden_graph;
         }
+
     }
 
     if (forbiddenInducedSubgraphsGlasgow.empty() && forbiddenPartialSubgraphsGlasgow.empty())
         return;
 
     InputGraph G2 = toLabeledGlasgowGraph(matrix, (int)matrix.size());
+    counter = -1;
     for (const InputGraph &H : forbiddenInducedSubgraphsGlasgow)
     {
         // int Gm = G.number_of_directed_edges();
@@ -181,22 +189,36 @@ void ForbiddenSubgraphCheckerGlasgow::checkProperty(const adjacency_matrix_t &ma
         // }
 
         // Here is seems that using defaultHomParams should give the same result.
+        counter += 1;
         HomomorphismResult res = solve_homomorphism_problem(H, G2, inducedHomParams);
         if (!res.mapping.empty())
         {
             forbidden_graph_t forbidden_graph;
             InducedHomomorphismResultToSubgraph(res, forbidden_graph, H);
+            if(this->forbiddenInducedSubgraphCertificateFile)
+            {
+                fprintf(this->forbiddenInducedSubgraphCertificateFile, "%d: ", counter);
+                printForbiddenGraph(this->forbiddenInducedSubgraphCertificateFile, forbidden_graph);
+            }
             throw forbidden_graph;
         }
+
     }
 
+    counter = -1;
     for (const InputGraph &H : forbiddenPartialSubgraphsGlasgow)
     {
+        counter += 1;
         HomomorphismResult res = solve_homomorphism_problem(H, G2, defaultHomParams);
         if (!res.mapping.empty())
         {
             forbidden_graph_t forbidden_graph;
             PartialHomomorphismResultToSubgraph(res, forbidden_graph, H);
+            if(this->forbiddenPartialSubgraphCertificateFile)
+            {
+                fprintf(this->forbiddenPartialSubgraphCertificateFile, "%d: ", counter);
+                printForbiddenGraph(this->forbiddenPartialSubgraphCertificateFile, forbidden_graph);
+            }
             throw forbidden_graph;
         }
     }

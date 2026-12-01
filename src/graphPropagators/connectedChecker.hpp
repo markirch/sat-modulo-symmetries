@@ -3,16 +3,19 @@
 
 #include "../useful.h"
 #include "../graphChecker.hpp"
+#include "../options.hpp"
 
 class ConnectedChecker : public PartiallyDefinedGraphChecker
 {
   void checkProperty(const adjacency_matrix_t &matrix);
 
 public:
-  ConnectedChecker()
+  ConnectedChecker(const string &dimacsFileName, string certificate)
   {
     name = "ConnectedChecker";
     this->onlyCheckFinal = true;
+    if(!certificate.empty())
+      certificateFile = fopen((certificate + '/' + getFileName(dimacsFileName) + "_connected.log").c_str(), "w");
   }
 };
 

@@ -6,6 +6,7 @@
 #ifdef GLASGOW
 
 #include "gss/homomorphism.hh"
+#include "../options.hpp"
 #include <chrono>
 using namespace std::chrono;
 using namespace gss;
@@ -118,6 +119,10 @@ class ForbiddenSubgraphCheckerGlasgow : public PartiallyDefinedGraphChecker
     vector<InputGraph> forbiddenInducedSubgraphsGlasgow;
     vector<InputGraph> forbiddenPartialSubgraphsGlasgow;
 
+    FILE* forbiddenSubgraphCertificateFile = nullptr;
+    FILE* forbiddenInducedSubgraphCertificateFile = nullptr;
+    FILE* forbiddenPartialSubgraphCertificateFile = nullptr;
+
     HomomorphismParams inducedHomParams = {
         .timeout = std::make_shared<Timeout>(0s),
         .induced = true,
@@ -125,23 +130,46 @@ class ForbiddenSubgraphCheckerGlasgow : public PartiallyDefinedGraphChecker
         .no_supplementals = true};
 
 public:
-    ForbiddenSubgraphCheckerGlasgow(int frequency, std::ifstream &forbiddenSubgraphFile, std::ifstream &forbiddenInducedSubgraphFile, std::ifstream &forbiddenPartialSubgraphFile)
+    ForbiddenSubgraphCheckerGlasgow(int frequency, const string &forbiddenSubgraphFileName, const string &forbiddenInducedSubgraphFileName, const string &forbiddenPartialSubgraphFileName, const string &dimacsFileName, string certificate)
     {
         // checkFinal = false;
         name = "ForbiddenSubgraphCheckerGlasgow";
+        // certificateFileName = dimacsFileName;
         this->frequency = frequency;
-        // parse file for forbidden subgraphs
-        if (forbiddenSubgraphFile.is_open())
+        if(!certificate.empty())
         {
+            if (forbiddenSubgraphFileName != "")
+                this->forbiddenSubgraphCertificateFile = fopen((certificate + '/' + getFileName(dimacsFileName) + '_' + forbiddenSubgraphFileName + "_sub.log").c_str(), "w");
+            if (forbiddenInducedSubgraphFileName != "")
+                this->forbiddenInducedSubgraphCertificateFile = fopen((certificate + '/' + getFileName(dimacsFileName) + '_' + forbiddenInducedSubgraphFileName + "_inSub.log").c_str(), "w");
+            if (forbiddenPartialSubgraphFileName != "")
+                this->forbiddenPartialSubgraphCertificateFile = fopen((certificate + '/' + getFileName(dimacsFileName) + '_' + forbiddenPartialSubgraphFileName + "_paSub.log").c_str(), "w");
+        }
+
+        // parse file for forbidden subgraphs
+        std::ifstream forbiddenSubgraphFile;
+        std::ifstream forbiddenInducedSubgraphFile;
+        std::ifstream forbiddenPartialSubgraphFile;
+        if (forbiddenSubgraphFileName != "")
+        {
+            forbiddenSubgraphFile.open(forbiddenSubgraphFileName);
+            if (!forbiddenSubgraphFile.is_open())
+                throw std::runtime_error("Could not open forbidden subgraph file");
             load_graphs(forbiddenSubgraphsGlasgow, forbiddenSubgraphFile);
         }
-        if (forbiddenInducedSubgraphFile.is_open())
+        if (forbiddenInducedSubgraphFileName != "")
         {
+            forbiddenInducedSubgraphFile.open(forbiddenInducedSubgraphFileName);
+            if (!forbiddenInducedSubgraphFile.is_open())
+                throw std::runtime_error("Could not open forbidden induced subgraph file");
             load_graphs(forbiddenInducedSubgraphsGlasgow, forbiddenInducedSubgraphFile, true);
         }
-        if (forbiddenPartialSubgraphFile.is_open())
+        if (forbiddenPartialSubgraphFileName != "")
         {
-            load_partial_graphs(forbiddenInducedSubgraphsGlasgow, forbiddenPartialSubgraphFile);
+            forbiddenPartialSubgraphFile.open(forbiddenPartialSubgraphFileName);
+            if (!forbiddenPartialSubgraphFile.is_open())
+                throw std::runtime_error("Could not open forbidden induced subgraph file");
+            load_partial_graphs(forbiddenPartialSubgraphsGlasgow, forbiddenPartialSubgraphFile);
         }
     }
 

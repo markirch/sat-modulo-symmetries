@@ -1,99 +1,16 @@
-""" 
+"""
 This file can either directly be used for generating all graphs described by some predefined properties which can be selected with flags,
 or it can be use as starting point for constructing an encoding for graphs on your own.
 """
 
 from itertools import *
 from pysms.counters import *
-import argparse
+from pysms._builder_cli import cnf_parser as getDefaultParser
+from pysms._ids import IDPool
 import os
 from sys import *
-from ast import literal_eval
 import math
-
-
-def getDefaultParser():
-    """ """
-    parser = argparse.ArgumentParser()  # default parser for some properties
-
-    main_args = parser.add_argument_group(title="Main arguments", description="The number of vertices is mandatory, everything else is optional")
-    solve_args = parser.add_argument_group(title="Solver options")
-    constraint_args = parser.add_argument_group(title="Graph constraints", description="A set of pre-defined constraints for common applications, including applications from SMS papers")
-
-    main_args.add_argument("--vertices", "-v", type=int, required=True, help="number of vertices")
-    main_args.add_argument("--cnf-file", type=str, help="store the generated encoding here")
-    main_args.add_argument("--directed", "->", action="store_true", help="search for directed graphs")
-    main_args.add_argument("--multigraph", "-m", type=int, help="search for a multigraph")
-    main_args.add_argument("--underlying-graph", action="store_true", help="consider the underlying undirected graph for directed graphs")
-    main_args.add_argument("--static-partition", action="store_true", help="specify a statically enforced partial vertex ordering (respected by SMS)")
-    main_args.add_argument("--counter", choices=["sequential", "totalizer"], default="sequential", help="the CNF encoding for cardinality constraints")
-    main_args.add_argument("--DEBUG", type=int, default=1, help="debug level")
-
-    # solve options
-    solve_args.add_argument("--no-solve", action="store_true", help="don't run SMS, only generate the constraints and output either to stdout, or to a file specified by --cnf-file")
-    solve_args.add_argument("--all-graphs", "-a", action="store_true", help="generate all graphs (without this, the solver will exit after the first solution)")
-    solve_args.add_argument("--hide-graphs", "-hg", action="store_true", help="do not display graphs (meant as a counting functionality, though the graphs still need to be enumerated)")
-    solve_args.add_argument("--args-SMS", type=str, default="", help="command line to be appended to the call to smsg/smsd (see src/main.cpp or README.md)")
-    solve_args.add_argument("--graph6-format", action="store_true", help="output graphs in graph6 format (Warning: Relatively slow)")
-    # solve_args.add_argument("--graph-format", choices=["edge-list", "graph6"], default=None, help="output format of graphs. (Warning: Relatively slow)")
-
-    # number of edges
-    constraint_args.add_argument("--num-edges-upp", "-E", type=int, help="upper bound on the maximum number of edges")
-    constraint_args.add_argument("--num-edges-low", "-e", type=int, help="lower bound on the minimum number of edges")
-
-    # degree restrictions
-    constraint_args.add_argument("--Delta-upp", "-D", type=int, help="upper bound on the maximum degree")
-    constraint_args.add_argument("--delta-low", "-d", type=int, help="lower bound on the minimum degree")
-    constraint_args.add_argument("--even-degrees", action="store_true", help="all degrees should be even")
-    constraint_args.add_argument("--no-subsuming-neighborhoods", action="store_true", help="ensure that N(v) ⊈ N(u) for any vertex pair u,v")
-    constraint_args.add_argument("--degree-partition", action="store_true", help="sort vertices by degree and only apply SMS on vertices with same degree")
-
-    # chromatic number
-    constraint_args.add_argument("--chi-upp", type=int, help="upper bound on the chromatic number")
-    constraint_args.add_argument("--chi-low", type=int, help="lower bound on the chromatic number (not encoded to CNF, needs SMS)")
-
-    # cycles
-    constraint_args.add_argument("--Ck-free", type=int, help="forbid the k-cycle C_k as (non-induced) subgraph")
-    constraint_args.add_argument("--mtf", action="store_true", help="search for maximal triangle-free graphs (where adding any edge creates a triangle)")
-    constraint_args.add_argument("--girth", type=int, help="lower bound on girth")
-    constraint_args.add_argument("--girth-compact", type=int, help="lower bound on girth, more compact encoding")
-
-    # ramsey theory
-    constraint_args.add_argument("--alpha-upp", type=int, help="maximum size of an independent set")
-    constraint_args.add_argument("--omega-upp", type=int, help="maximum size of a clique")
-    constraint_args.add_argument("--ramsey", nargs=2, type=int, help="(a, w) means no independent set of size a and no clique of size w")
-
-    # other
-    constraint_args.add_argument("--planar-kuratowski", "--planar", "-p", action="store_true", help="generate only planar graphs (not encoded to CNF, needs SMS)")
-    constraint_args.add_argument("--connectivity-low", "-c", "--kappa-low", default=0, type=int, help="lower bound on vertex connectivity")  # TODO handle in SMS
-    constraint_args.add_argument("--diam2-critical", action="store_true", help="assert a diameter-2-critical graph")
-    constraint_args.add_argument("--color-critical", type=int, help="assert that deletion of any vertex makes the graph colorable with k-1 colors")
-
-    constraint_args.add_argument("--fix-k-clique", type=int, help="the first k vertices are a clique (further it refines the initial partition)")
-
-    constraint_args.add_argument("--circulant", action="store_true", help="ensure that graph is circulant and turnoff SMS")
-    constraint_args.add_argument("--block-circulant", type=int, help="ensure that graph is block circulant with the given number of blocks and turnoff SMS")
-    constraint_args.add_argument("--contains-cliques", type=int, nargs=2, help="ensures that the graph contains k cliques of size l and each edge is part of such a clique")
-    constraint_args.add_argument("--partial-sym-break", action="store_true", help="break symmetry by considering swapping all pairs of vertices")
-    constraint_args.add_argument("--bcp", action="store_true", help="apply bcp at the end of the encoding; not implemented very performant")
-    constraint_args.add_argument("--exclude-balanced-bipartite-graph", action="store_true", help="exclude balanced bipartite graphs (only the once passing the static symmetry breaking)")
-
-    constraint_args.add_argument("--fixed-induced-subgraph", type=str, help="file containing the fixed induced subgraph")
-    constraint_args.add_argument("--fixed-induced-subgraph-line", type=int, help="choose line which is selected as induced subgraph")
-    return parser
-
-
-class IDPool:
-    """A class for returning the next free id starting with 1"""
-
-    def __init__(self, start_from=1) -> None:
-        self.nextId = start_from
-
-    def id(self):
-        """Returns the next free variable"""
-        x = self.nextId
-        self.nextId += 1
-        return x
+from pysms._runner import get_local_sms_binary, run_sms
 
 
 def CNF_OR(ins, out) -> list[int]:
@@ -214,60 +131,24 @@ class GraphEncodingBuilder(IDPool, list):
         """
         return self.varStaticInitialPartition[u][v]
 
-    def solve(self, allGraphs=False, hideGraphs=False, cnfFile=None, args_SMS="", forwarding_args=[], graph6_format=False) -> None:
+    def solve(self, allGraphs=False, hideGraphs=False, cnfFile=None, args_SMS="", forwarding_args=[]) -> None:
         """Solve the formula, given the encoding, using SMS.
 
         :param allGraphs: Enumerate all satisfying graphs. Default value = False
         :param hideGraphs: Count all satisfying graphs. Default value = False
         :param cnfFile: Write constraints here, use a temporary if None. Default value = None
         :param forwarding_args: Forward these arguments to SMS. Default value = []
-        :param graph_format: Toggle output format. Choices are [graph6, edge_list]. Default value = edge-list
         :param args_SMS: Forward these arguments to SMS. Deprecated, use `forwarding_args` instead. Default value = ""
 
         """
-        if cnfFile == None:
-            import time
-
-            cnfFile = f"./temp{os.getpid()}_t{time.time()}.enc"  # TODO use tempfile module
-        with open(cnfFile, "w") as cnf_fh:
-            self.print_dimacs(cnf_fh)  # write script to temporary file
-
-        program ="smsg"  # we expect this binary to be on PATH
-        if self.directed:
-            program += " --directed"
-
-        # add arguments
-
+        params = self.paramsSMS.copy()
         if allGraphs:
-            self.paramsSMS["all-graphs"] = ""
+            params["all-graphs"] = ""
         if hideGraphs:
-            self.paramsSMS["hide-graphs"] = ""
+            params["hide-graphs"] = ""
         if self.varStaticInitialPartition:
-            self.paramsSMS["combine-static-dynamic"] = ""
-
-        python_args_SMS = " ".join(f"--{param} {value}" for param, value in self.paramsSMS.items())
-
-        sms_command = "time " if self.DEBUG else ""
-        sms_command += f"{program} {python_args_SMS} {args_SMS} --dimacs {cnfFile}"  # TODO eventually parse args_SMS to allow to override
-        for arg in forwarding_args:
-            sms_command += f" '{arg}'"
-
-        if self.DEBUG:
-            print("running the command: ", sms_command)
-
-        if graph6_format:
-            import networkx as nx
-
-            for line in os.popen(sms_command).read().split("\n"):
-                if line and line[0] == "[":
-                    edges = literal_eval(line)
-                    print(nx.to_graph6_bytes(nx.Graph(edges), header=False).decode(), end="")
-                elif self.DEBUG:
-                    print(line, end="\n")
-        else:
-            os.system(sms_command)
-
-        os.system(f"rm {cnfFile}")  # cleanup
+            params["combine-static-dynamic"] = ""
+        run_sms(self.print_dimacs, "--dimacs", cnfFile, params, self.directed, self.DEBUG, args_SMS, forwarding_args)
 
     def solveArgs(self, args, forwarding_args) -> None:
         """Wrapper for solving using arguments provided by argsParser
@@ -276,7 +157,13 @@ class GraphEncodingBuilder(IDPool, list):
         :param forwarding_args: Arguments to be forwarded to SMS
 
         """
-        self.solve(allGraphs=args.all_graphs, hideGraphs=args.hide_graphs, cnfFile=args.cnf_file, args_SMS=args.args_SMS, forwarding_args=forwarding_args, graph6_format=args.graph6_format)
+        self.solve(
+            allGraphs=args.all_graphs,
+            hideGraphs=args.hide_graphs,
+            cnfFile=args.cnf_file,
+            args_SMS=args.args_SMS,
+            forwarding_args=forwarding_args,
+        )
 
     # ------------------some utilies--------------------------
 
@@ -395,9 +282,15 @@ class GraphEncodingBuilder(IDPool, list):
         if args.connectivity_low:
             self.minConnectivity(args.connectivity_low)
 
-        if args.planar_kuratowski:
-            self.paramsSMS["planar"] = ""  
-            self.paramsSMS["planarity-frequency"] = 30 # DEFAULT planarity frequency
+        if args.planar_kuratowski or args.triangulation:
+            self.paramsSMS["planar"] = ""
+            self.paramsSMS["planarity-frequency"] = 30  # DEFAULT planarity frequency
+
+            if args.triangulation:
+                self.numEdgesLow(3 * self.n - 6, countertype=DEFAULT_COUNTER)
+                # Adjacent vertices have at least two common neighbors
+                if self.n > 3:
+                    self.triangulation()
 
         if args.even_degrees:
             for u in self.V:
@@ -544,6 +437,18 @@ class GraphEncodingBuilder(IDPool, list):
                 self.CNF_AND_APPEND([self.var_edge(i, k), self.var_edge(j, k)], commonNeighbor[(i, j, k)])
             self.append([self.var_edge(i, j)] + [commonNeighbor[(i, j, k)] for k in self.V if k not in [i, j]])
 
+    def triangulation(self) -> None:
+        assert self.n > 3
+        # adjacent vertices have at least two common neighbors
+
+        commonNeighbor = {
+            (i, j, k): self.CNF_AND([self.var_edge(i, k), self.var_edge(j, k)]) for i, j in combinations(self.V, 2) for k in self.V if k not in [i, j]
+        }
+        for i, j in combinations(self.V, 2):
+            neighborVars = [commonNeighbor[(i, j, k)] for k in self.V if k not in [i, j]]
+            counterVars = self.counterFunction(neighborVars, 2)
+            self.append([-self.var_edge(i, j), counterVars[2 - 1]])
+
     def noSubsumingNeighborhoods(self) -> None:
         """No neighborhood of a vertex is contained in the neighborhood of another vertex"""
         # different neighborhood
@@ -569,7 +474,11 @@ class GraphEncodingBuilder(IDPool, list):
         V = self.V
         var_edge = self.var_edge
         reachable = {
-            (v, t, I): self.id() for k in range(args.connectivity_low) for I in combinations(sorted(set(V)), k) for v in set(V) - {min(set(V) - set(I))} - set(I) for t in V
+            (v, t, I): self.id()
+            for k in range(args.connectivity_low)
+            for I in combinations(sorted(set(V)), k)
+            for v in set(V) - {min(set(V) - set(I))} - set(I)
+            for t in V
         }  # u can reach v without I in t steps
         reachable_via = {
             (v, w, t, I): self.id()
@@ -597,7 +506,10 @@ class GraphEncodingBuilder(IDPool, list):
                             self.append([+var_edge(v, u), -var_reachable(v, 0, I)])
 
                         else:
-                            self.append([-var_reachable(v, t, I), +var_reachable(v, t - 1, I)] + [+var_reachable_via(v, w, t, I) for w in set(V) - set(I) - {v, u}])
+                            self.append(
+                                [-var_reachable(v, t, I), +var_reachable(v, t - 1, I)]
+                                + [+var_reachable_via(v, w, t, I) for w in set(V) - set(I) - {v, u}]
+                            )
                             self.append([+var_reachable(v, t, I), -var_reachable(v, t - 1, I)])
                             for w in set(V) - set(I) - {v, u}:
                                 self.append([+var_reachable(v, t, I), -var_reachable_via(v, w, t, I)])
@@ -959,7 +871,11 @@ class GraphEncodingBuilder(IDPool, list):
                 for step_size in range(2, blocksize // 2 + 1):
                     if math.gcd(step_size, blocksize) != 1:
                         continue
-                    permutation = list(range(i * blocksize)) + [(step_size * i) % blocksize + first_vertex for i in range(blocksize)] + list(range((i + 1) * blocksize, self.n))
+                    permutation = (
+                        list(range(i * blocksize))
+                        + [(step_size * i) % blocksize + first_vertex for i in range(blocksize)]
+                        + list(range((i + 1) * blocksize, self.n))
+                    )
                     for i in range(self.n):
                         assert i in permutation
                     # print(reordering)
@@ -974,7 +890,11 @@ class GraphEncodingBuilder(IDPool, list):
                 for step_size in range(1, blocksize):
                     if math.gcd(step_size, blocksize) != 1:
                         continue
-                    reordering = list(range(i * blocksize)) + [(step_size * i) % blocksize + first_vertex for i in range(blocksize)] + list(range((i + 1) * blocksize, self.n))
+                    reordering = (
+                        list(range(i * blocksize))
+                        + [(step_size * i) % blocksize + first_vertex for i in range(blocksize)]
+                        + list(range((i + 1) * blocksize, self.n))
+                    )
                     permutationsBlock[i].append(reordering)
             import sys
 
@@ -1027,7 +947,9 @@ class GraphEncodingBuilder(IDPool, list):
 
     def partialSymBreak(self):
         for u, v in combinations(self.V, 2):
-            self.lex_smaller([self.var_edge(u, k) for k in range(self.n) if k not in [u, v]], [self.var_edge(v, k) for k in range(self.n) if k not in [u, v]])
+            self.lex_smaller(
+                [self.var_edge(u, k) for k in range(self.n) if k not in [u, v]], [self.var_edge(v, k) for k in range(self.n) if k not in [u, v]]
+            )
 
     def bcp(self):
         """Perform unit propagation on the current encoding whilest ignoring the edge variables"""
@@ -1062,7 +984,9 @@ class GraphEncodingBuilder(IDPool, list):
     def excludeBalancedBipartiteGraph(self):
         nHalf = [self.n // 2] if self.n % 2 == 0 else [self.n // 2, self.n // 2 + 1]
         for h in nHalf:
-            self.append([self.var_edge(u, v) for u, v in combinations(range(h), 2)] + [self.var_edge(u, v) for u, v in combinations(range(h, self.n), 2)])
+            self.append(
+                [self.var_edge(u, v) for u, v in combinations(range(h), 2)] + [self.var_edge(u, v) for u, v in combinations(range(h, self.n), 2)]
+            )
 
 
 # ---------------------Main function------------------------------------------
@@ -1071,7 +995,14 @@ if __name__ == "__main__":
     args, forwarding_args = getDefaultParser().parse_known_args()
     if forwarding_args:
         print("WARNING: Unknown arguments for python script which are forwarded to SMS:", forwarding_args, file=stderr)
-    b = GraphEncodingBuilder(args.vertices, directed=args.directed, multiGraph=args.multigraph, staticInitialPartition=args.static_partition, underlyingGraph=args.underlying_graph, DEBUG=args.DEBUG)
+    b = GraphEncodingBuilder(
+        args.vertices,
+        directed=args.directed,
+        multiGraph=args.multigraph,
+        staticInitialPartition=args.static_partition,
+        underlyingGraph=args.underlying_graph,
+        DEBUG=args.DEBUG,
+    )
     b.add_constraints_by_arguments(args)
     if args.no_solve:
         if args.cnf_file:

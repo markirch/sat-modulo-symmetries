@@ -23,18 +23,15 @@ InputGraph toLabeledGlasgowGraph(const adjacency_matrix_t &adjacencyMatrix, int 
         {
             if (adjacencyMatrix[i][j] == truth_value_true)
             {
-                G.add_directed_edge(i, j, PRESENT_LABEL);
-                G.add_directed_edge(j, i, PRESENT_LABEL);
+                addLabelledEdge(G, i, j, PRESENT_LABEL);
             }
             else if (adjacencyMatrix[i][j] == truth_value_false)
             {
-                G.add_directed_edge(i, j, ABSENT_LABEL);
-                G.add_directed_edge(j, i, ABSENT_LABEL);
+                addLabelledEdge(G, i, j, ABSENT_LABEL);
             }
             else
             {
-                G.add_directed_edge(i, j, UNKNOWN_LABEL);
-                G.add_directed_edge(j, i, UNKNOWN_LABEL);
+                addLabelledEdge(G, i, j, UNKNOWN_LABEL);
             }
         }
     return G;
@@ -169,6 +166,9 @@ void ForbiddenSubgraphCheckerGlasgow::checkProperty(const adjacency_matrix_t &ma
             throw forbidden_graph;
         }
     }
+
+    if (forbiddenInducedSubgraphsGlasgow.empty() && forbiddenPartialSubgraphsGlasgow.empty())
+        return;
 
     InputGraph G2 = toLabeledGlasgowGraph(matrix, (int)matrix.size());
     for (const InputGraph &H : forbiddenInducedSubgraphsGlasgow)

@@ -22,6 +22,8 @@ In order to build SMS, you will need the following:
 - [CMake](https://cmake.org) 3.12 or newer; and
 - to install PySMS, [pip](https://pypi.org/project/pip).
 
+For the optional Glasgow backend, install the GMP development files (including GMPXX). For a nonstandard GMP installation, point `CMAKE_PREFIX_PATH` at its prefix.
+
 A slighlty adapted version of [CaDiCaL](https://github.com/arminbiere/cadical) is supplied with SMS as a git submodule.
 
 ## Install
@@ -282,3 +284,11 @@ smsg -v 7 --all-graphs --min-chromatic-number 3
 ## Solvers
 
 SMS currently requires the SAT solver [CaDiCaL](https://github.com/arminbiere/cadical). [Clingo](https://potassco.org/clingo) is not supported anymore.
+
+
+### Standalone DRAT certificates
+
+For a single DIMACS decision, run `smsg --no-SMS --dimacs input.cnf --proof proof.drat`.
+Exit code 20 certifies UNSAT once a checker such as `drat-trim input.cnf proof.drat` accepts the text trace.
+Exit codes 10 and 0 mean SAT and UNKNOWN respectively. This mode also accepts `--vertices`, `--hide-graphs`, and `--timeout`.
+Use the two-phase LRAT workflow when a proof depends on verified symmetry clauses.

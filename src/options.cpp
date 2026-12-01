@@ -1,5 +1,8 @@
 #include "options.hpp"
 
+#include <filesystem>
+#include <stdexcept>
+
 po::options_description main_opts("Main options");
 po::options_description output_opts("Output options");
 po::options_description minimality_opts("Minimality checker options");
@@ -49,6 +52,7 @@ void initOptions(SolverConfig &config, struct minimality_config_t &minimalityCon
     
 
     other_opts.add_options()
+      ("proof", po::value<std::string>(&config.proofFile), "Write a DRAT proof for a pure-DIMACS decision solve (requires --dimacs and --no-SMS)")
       ("simplify", po::value<std::string>(&config.simplifiedFormulaFile), "Simplify the CNF formula and write it to the given file. (Directly after prerun)")
       ("learned-clauses", po::value<std::string>(&config.learnedClausesFile),"Write the learned clauses to the given file after prerun")
       ("max-learned-clause-size", po::value<int>(&config.maxPrintedLearnedClauseSize)->default_value(5), "The maximal size of the learned clauses that should be printed (also for `simplify`)")
@@ -168,7 +172,8 @@ GraphSolver *createSolver(SolverConfig &config, struct minimality_config_t &mini
     if (!dimacsFile.empty())
     {
         int maxVar;
-        solver->read_dimacs(dimacsFile.c_str(), maxVar);
+        if (const char *error = solver->read_dimacs(dimacsFile.c_str(), maxVar))
+            throw std::runtime_error(error);
         solver->numVars = std::max(solver->numVars, maxVar);
     }
 
@@ -240,6 +245,20 @@ GraphSolver *parseOptions(const int argc, const char **argv, po::variables_map &
     string dimacsFile;
     if (vm.count("dimacs"))
         dimacsFile = vm["dimacs"].as<string>();
+
+    if (vm.count("proof"))
+    {
+        if (dimacsFile.empty() || !minimalitConfig.turnoffSMS || config.proofFile.empty())
+            throw std::invalid_argument("--proof requires --dimacs FILE, --no-SMS and a proof filename");
+        // New search modes must opt in explicitly to preserve the input formula.
+        for (const auto &[name, value] : vm)
+            if (!value.defaulted() && name != "proof" && name != "dimacs" && name != "no-SMS" &&
+                name != "vertices" && name != "hide-graphs" && name != "timeout")
+                throw std::invalid_argument("--proof cannot be combined with --" + name);
+        std::error_code ec;
+        if (std::filesystem::equivalent(dimacsFile, config.proofFile, ec))
+            throw std::invalid_argument("the proof and DIMACS input must be different files");
+    }
 
     if (vm.count("initial-partition"))
     {

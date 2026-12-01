@@ -124,6 +124,7 @@ if [ $glasgow = 1 ]; then
 	# set CMake flags
 	CMAKE_FLAGS+=("-DGLASGOW=1")
 else
+	CMAKE_FLAGS+=("-DGLASGOW=OFF")
 	msg "Building without the Glasgow Subgraph Solver"
 fi
 
